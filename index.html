@@ -441,8 +441,8 @@
       <label>マスターパスワード</label>
       <input type="password" id="masterPass" placeholder="例: soeta" />
 
-      <label>テーマ</label>
-      <input type="text" id="genTheme" value="雪山の洋館" placeholder="例: 雪山の洋館、豪華客船、学園祭" />
+      <label>テーマ（空欄ならおまかせ）</label>
+      <input type="text" id="genTheme" placeholder="例: 豪華客船、学園祭、深夜の温泉旅館（空欄でおまかせ）" />
 
       <label>プレイ人数</label>
       <select id="genCount" onchange="updateScalePreview()">
@@ -1190,7 +1190,8 @@ function verifyMasterPass() {
 
 // プロンプトコピー（アクションフェイズ・あなた統一・見取り図・証拠数整合・ネタバレ防止空白）
 function copyScenarioPrompt() {
-  const theme = document.getElementById("genTheme").value.trim() || "雪山の洋館";
+  const rawTheme = document.getElementById("genTheme").value.trim();
+  const theme = rawTheme || "完全おまかせ（定番の洋館に限らず、ユニークで魅力的な舞台・世界観を自由に考案すること）";
   const count = Number(document.getElementById("genCount").value) || 4;
   const spec = getScaleSpecs(selectedMinutes, count);
 
