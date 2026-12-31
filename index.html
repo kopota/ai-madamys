@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GMレス AIマダミス</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #1a1d27;
+      --card-2: #242836;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #e11d48;
+      --accent-2: #f43f5e;
+      --gold: #f59e0b;
+      --ok: #10b981;
+      --border: #2e3345;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 80px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(15, 17, 23, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    header h1 {
+      font-size: 16px;
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .icon-btn {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      font-size: 17px;
+      margin: 0 0 10px;
+    }
+    .card h3 {
+      font-size: 15px;
+      margin: 14px 0 6px;
+      color: var(--gold);
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin: 10px 0 4px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 15px;
+    }
+    textarea { min-height: 80px; resize: vertical; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn.secondary {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn.ok { background: var(--ok); }
+    .btn.small { padding: 7px 12px; font-size: 13px; width: auto; margin-top: 0; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row > * { flex: 1; }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--card-2);
+      color: var(--gold);
+      border: 1px solid var(--border);
+    }
+    .badge.culprit { background: rgba(225,29,72,0.2); color: #fda4af; border-color: var(--accent); }
+    .badge.innocent { background: rgba(16,185,129,0.2); color: #6ee7b7; border-color: var(--ok); }
+    .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .pre { white-space: pre-wrap; line-height: 1.65; font-size: 14px; }
+    .hidden { display: none !important; }
+
+    /* Bottom Nav */
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(15, 17, 23, 0.96);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      z-index: 60;
+    }
+    nav.bottom-nav button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 10px 4px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    nav.bottom-nav button.active {
+      color: var(--accent-2);
+      font-weight: 700;
+    }
+    nav.bottom-nav button span {
+      display: block;
+      font-size: 18px;
+      margin-bottom: 2px;
+    }
+
+    /* Drawer Menu */
+    .drawer-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 100;
+    }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 280px;
+      background: var(--card);
+      border-left: 1px solid var(--border);
+      padding: 20px 16px;
+      z-index: 101;
+      overflow-y: auto;
+    }
+    .timer-box {
+      text-align: center;
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      padding: 12px;
+      background: var(--card-2);
+      border-radius: 12px;
+      margin: 10px 0;
+    }
+    .chat-box {
+      max-height: 280px;
+      overflow-y: auto;
+      background: var(--card-2);
+      border-radius: 12px;
+      padding: 10px;
+      margin: 10px 0;
+    }
+    .msg {
+      margin-bottom: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #1f2937;
+      font-size: 14px;
+    }
+    .msg.mine {
+      background: rgba(225, 29, 72, 0.25);
+      border: 1px solid rgba(225, 29, 72, 0.4);
+      margin-left: 24px;
+    }
+    .msg .meta { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+    #qrcode {
+      display: flex;
+      justify-content: center;
+      padding: 12px;
+      background: #fff;
+      border-radius: 12px;
+      margin: 10px auto;
+      width: fit-content;
+    }
+    .toast {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #111827;
+      border: 1px solid var(--gold);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      z-index: 200;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1 id="headerTitle">🕵️ GMレス AIマダミス</h1>
+  <div style="display:flex; gap:6px;">
+    <button class="icon-btn" onclick="location.reload()" title="更新">🔄</button>
+    <button class="icon-btn" onclick="toggleDrawer(true)" title="メニュー">☰</button>
+  </div>
+</header>
+
+<div id="toast" class="toast hidden"></div>
+
+<!-- Drawer Menu -->
+<div id="drawerBg" class="drawer-bg hidden" onclick="toggleDrawer(false)"></div>
+<aside id="drawer" class="drawer hidden">
+  <div class="row" style="margin-bottom:12px;">
+    <strong style="font-size:16px;">メニュー</strong>
+    <button class="btn secondary small" onclick="toggleDrawer(false)">閉じる</button>
+  </div>
+  <button class="btn secondary" onclick="showRulesModal()">📖 ルール説明</button>
+  <button class="btn secondary" onclick="goHomeMenu()">🏠 ホーム（画面切替）</button>
+  <button class="btn secondary" onclick="rejoinMaster()">👑 マスター再入室</button>
+  <button class="btn secondary" style="color:#fda4af;" onclick="logoutRoom()">🚪 卓を閉じる（ログアウト）</button>
+  <hr style="border-color:var(--border); margin:16px 0;" />
+  <div class="muted">
+    <div>現在の部屋ID: <strong id="drawerRoomId">-</strong></div>
+    <div>役割: <strong id="drawerRole">-</strong></div>
+    <p style="margin-top:8px;">※APIキーは端末のブラウザ内（localStorage）にのみ保存され、外部サーバーやGitHubには公開されません。</p>
+  </div>
+</aside>
+
+<main>
+  <!-- VIEW: HOME / LOGIN -->
+  <section id="viewHome">
+    <div class="card">
+      <h2>🎭 マスター（部屋作成・AI生成）</h2>
+      <p class="muted">添田さん専用。Gemini APIキーは自分のスマホ内にのみ保存されます。</p>
+      <label>マスターパスワード</label>
+      <input type="password" id="masterPass" placeholder="例: soeta" />
+      <label>Gemini APIキー（任意・サンプルなら不要）</label>
+      <input type="password" id="geminiKey" placeholder="AIza...（localStorageに保存）" />
+      <label>テーマ（AI生成時）</label>
+      <input type="text" id="genTheme" placeholder="例: 雪山の洋館、豪華客船、学園祭の裏側" value="雪山の洋館" />
+      <div class="row">
+        <div>
+          <label>プレイ人数</label>
+          <select id="genCount">
+            <option value="3">3人</option>
+            <option value="4" selected>4人</option>
+            <option value="5">5人</option>
+            <option value="6">6人</option>
+          </select>
+        </div>
+        <div>
+          <label>難易度</label>
+          <select id="genDiff">
+            <option value="易しい">易しい</option>
+            <option value="標準" selected>標準</option>
+            <option value="歯ごたえあり">歯ごたえあり</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn" id="btnGenAI" onclick="createRoomWithAI()">✨ Geminiでシナリオ生成して部屋作成</button>
+      <button class="btn secondary" onclick="createRoomWithSample()">📚 サンプルストーリーですぐ始める（4人用）</button>
+    </div>
+
+    <div class="card">
+      <h2>👥 プレイヤー入室</h2>
+      <label>部屋ID（URLから自動入力されます）</label>
+      <input type="text" id="joinRoomId" placeholder="例: RM-1234" />
+      <button class="btn ok" onclick="joinRoomByInput()">入室する</button>
+    </div>
+  </section>
+
+  <!-- VIEW: ROOM LOBBY / CHARACTER SELECT -->
+  <section id="viewLobby" class="hidden">
+    <div class="card">
+      <div class="row">
+        <h2 id="lobbyTitle" style="margin:0;">タイトル</h2>
+        <span class="badge" id="lobbyRoomBadge">RM-XXXX</span>
+      </div>
+      <p id="lobbyCatch" class="muted"></p>
+      <div id="shareArea" class="hidden">
+        <h3>招待URL / QRコード</h3>
+        <div id="qrcode"></div>
+        <div class="row">
+          <input type="text" id="shareUrlInput" readonly />
+          <button class="btn secondary small" onclick="copyShareUrl()">コピー</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>あなたのキャラクターを選んでください</h2>
+      <div id="charSelectList"></div>
+    </div>
+  </section>
+
+  <!-- VIEW: GAME TABS -->
+  <section id="viewGame" class="hidden">
+    <!-- TAB 1: 進行 -->
+    <div id="tabFlow">
+      <div class="card">
+        <div class="row">
+          <h2 id="gameTitle" style="margin:0;">タイトル</h2>
+          <span class="badge" id="phaseBadge">Phase 1</span>
+        </div>
+        <p class="muted" id="gameCatch"></p>
+        <div class="timer-box" id="timerDisplay">05:00</div>
+        <div class="row">
+          <button class="btn secondary small" onclick="timerStart()">▶ 開始</button>
+          <button class="btn secondary small" onclick="timerPause()">⏸ 一時停止</button>
+          <button class="btn secondary small" onclick="timerReset()">↺ リセット</button>
+        </div>
+        <h3>現在のフェーズ案内（読み上げテキスト）</h3>
+        <div id="phaseGuide" class="pre"></div>
+        <div class="row" style="margin-top:12px;">
+          <button class="btn secondary small" onclick="prevPhase()">◀ 前のフェーズ</button>
+          <button class="btn small" onclick="nextPhase()">次のフェーズ ▶</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>共通導入ストーリー</h2>
+        <div id="gameIntro" class="pre"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: 自分のHO -->
+    <div id="tabHO" class="hidden">
+      <div class="card">
+        <div class="row">
+          <h2 id="hoName" style="margin:0;">キャラ名</h2>
+          <span id="hoRoleBadge" class="badge">立場</span>
+        </div>
+        <p id="hoProfile" class="muted"></p>
+        <h3>🔒 あなたの秘密の背景・行動記録</h3>
+        <div id="hoSecret" class="pre"></div>
+        <h3>🎯 勝利条件・サブミッション</h3>
+        <div id="hoMission" class="pre"></div>
+        <h3>📄 初期所持情報</h3>
+        <div id="hoInitial" class="pre"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: 証拠カード -->
+    <div id="tabEvidence" class="hidden">
+      <div class="card">
+        <h2>🔍 調査・証拠カード</h2>
+        <p class="muted">カードをタップすると開示されます。「全体公開」で全員に共有できます。</p>
+        <div id="evidenceList"></div>
+      </div>
+    </div>
+
+    <!-- TAB 4: 密談チャット -->
+    <div id="tabChat" class="hidden">
+      <div class="card">
+        <h2>💬 密談（ハングアウト）</h2>
+        <label>相手を選択</label>
+        <select id="chatTarget" onchange="renderChat()"></select>
+        <div class="chat-box" id="chatBox"></div>
+        <div class="row">
+          <input type="text" id="chatInput" placeholder="メッセージを入力…" onkeydown="if(event.key==='Enter')sendChat()" />
+          <button class="btn small" onclick="sendChat()">送信</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: 投票・真相 -->
+    <div id="tabVote" class="hidden">
+      <div class="card">
+        <h2>⚖️ 投票・犯人指名</h2>
+        <label>あなたが犯人だと思う人物</label>
+        <select id="voteSelect"></select>
+        <button class="btn" onclick="submitVote()">投票を確定する</button>
+        <div id="voteResultArea" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="card" id="truthCard">
+        <div class="row">
+          <h2 style="margin:0;">📖 真相解説・エンディング</h2>
+          <button class="btn secondary small" id="btnRevealTruth" onclick="revealTruth()">一斉解禁</button>
+        </div>
+        <div id="truthContent" class="hidden">
+          <h3>事件の全貌</h3>
+          <div id="truthSummary" class="pre"></div>
+          <h3>犯人を特定する論理的決定打</h3>
+          <div id="truthLogic" class="pre"></div>
+          <h3>結末：犯人逮捕ルート</h3>
+          <div id="truthArrested" class="pre"></div>
+          <h3>結末：犯人逃亡ルート</h3>
+          <div id="truthEscaped" class="pre"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom-nav hidden" id="bottomNav">
+  <button onclick="switchTab('Flow')" id="navFlow" class="active"><span>🕒</span>進行</button>
+  <button onclick="switchTab('HO')" id="navHO"><span>📜</span>自分のHO</button>
+  <button onclick="switchTab('Evidence')" id="navEvidence"><span>🔍</span>証拠</button>
+  <button onclick="switchTab('Chat')" id="navChat"><span>💬</span>密談</button>
+  <button onclick="switchTab('Vote')" id="navVote"><span>⚖️</span>投票</button>
+</nav>
+
+<script>
+// =========================================================
+// 内蔵サンプルストーリー（4人用：雪山の洋館・時計台の遺言）
+// =========================================================
+const SAMPLE_SCENARIO = {
+  title: "雪山の洋館・時計台の遺言",
+  catchphrase: "止まった時計と、四人の嘘。吹雪の夜に遺言を奪った犯人は誰だ。",
+  intro: "吹雪で下山ルートが閉ざされた標高1,500メートルの洋館『白銀荘』。今夜22時、資産家の当主・黒川源三が書斎で遺体として発見された。\n死因は書斎の紅茶に混入された即効性の毒薬。部屋は内側から施錠されていたが、窓の鍵は開いていた。\n屋敷にいるのは、当主から「今夜、遺産相続の遺言を書き換える」と呼ばれていた4人のみ。\n警察が到着する朝まで時間がない。4人は互いの秘密を探り合い、この事件の真相と犯人を突き止めることになる。",
+  phases: [
+    { name: "Phase 1: 導入・HO読み込み", minutes: 5, guide: "まずは全員、画面の『自分のHO』タブを開いて秘密の背景とミッションを黙読してください。他人の画面は見ないでください。" },
+    { name: "Phase 2: 自己紹介・初期議論", minutes: 10, guide: "公開プロフィールの範囲で自己紹介をし、21時〜22時のアリバイを共有してください。" },
+    { name: "Phase 3: 調査・密談", minutes: 15, guide: "『証拠』タブから気になるエリアのカードを開示して議論しましょう。特定の相手とだけ話したい場合は『密談』タブを使ってください。" },
+    { name: "Phase 4: 最終議論", minutes: 10, guide: "すべての情報を突き合わせ、犯人だと思われる人物とその根拠を議論してください。" },
+    { name: "Phase 5: 投票・真相解説", minutes: 5, guide: "『投票』タブから犯人だと思う人物に投票してください。全員の投票が終わったら真相解説を解禁します。" }
+  ],
+  characters: [
+    {
+      id: "c1",
+      name: "黒川 蓮（れん）",
+      profile: "28歳・男性・当主の甥。自由奔放な事業家。",
+      role: "犯人",
+      secret: "21:30頃、書斎の裏窓から忍び込み、当主の紅茶に小瓶の毒薬を混入させた。理由は、借金の肩代わりを断られたうえに、遺産を全額寄付すると聞かされたからだ。21:40に窓から出た際、袖口に紅茶のシミがついたため、廊下のトイレで洗い流した。遺言書の原本は暖炉に投げ込むつもりだったが、足音がしたため諦めて自分のカバンに隠した。",
+      mission: "【メイン】投票で指名されず逃げ切ること。\n【サブ】自分の『袖口のシミ』を見られずに隠し通すこと。",
+      initialInfo: "・21:20頃、秘書の高橋が書斎から苛立った様子で出てくるのを見た。\n・自分は21:30は『2階の自室にいた』と証言するつもりだ。"
+    },
+    {
+      id: "c2",
+      name: "高橋 美咲（みさき）",
+      profile: "34歳・女性・当主の秘書。冷静沈着で几帳面。",
+      role: "無実",
+      secret: "当主には無実だが、実は先月、会社の経費を300万円使い込んでおり、今夜その件を当主に問い詰められてクビを言い渡された（21:15〜21:20に書斎で口論していた）。そのため自分が疑われるのを恐れている。",
+      mission: "【メイン】真犯人を突き止めて投票で的中させること。\n【サブ】経費の使い込みを全員に知られずに終えること。",
+      initialInfo: "・21:20に書斎を出たとき、当主はまだ元気で、紅茶には口をつけていなかった。\n・書斎の机の上に、いつもは閉まっている『小さな銀の鍵』が出ていた。"
+    },
+    {
+      id: "c3",
+      name: "佐藤 健太（けんた）",
+      profile: "42歳・男性・屋敷の管理人。無口だが仕事熱心。",
+      role: "無実",
+      secret: "21:35頃、雪かきから戻った際に、書斎の『外側の窓』の下に新しい足跡が1つあるのを見た。さらに、裏口のゴミ箱で『空の薬の小瓶』を拾い、怖くなってポケットに隠している（もし自分が犯人だと思われたくないため）。",
+      mission: "【メイン】真犯人を突き止めて投票で的中させること。\n【サブ】裏口で拾った小瓶の持ち主を特定すること。",
+      initialInfo: "・21:30の時点では、まだ書斎の窓から明かりが漏れていて、当主の影が椅子に座っていた。\n・蓮の靴は今日、雪道用の黒いブーツだったはずだ。"
+    },
+    {
+      id: "c4",
+      name: "白石 彩（あや）",
+      profile: "30歳・女性・主治医。穏やかで観察眼が鋭い。",
+      role: "無実",
+      secret: "当主から「実はあと半年の命だ」と秘密にされていた。今夜の遺言書き換えに立ち会う予定だったが、21:40頃、1階のトイレから急いで出てくる黒川蓮とすれ違い、その袖口が濡れていて微かに紅茶の匂いがするのに気づいた。",
+      mission: "【メイン】真犯人を突き止めて投票で的中させること。\n【サブ】当主の余命の秘密を守り抜くこと。",
+      initialInfo: "・検出された毒薬は、屋敷の薬品庫には置いていない『特殊な液体毒』だった。\n・21:40に1階トイレ前で黒川蓮とすれ違った。"
+    }
+  ],
+  evidenceCards: [
+    { id: "e1", area: "書斎", title: "止まった懐中時計", text: "床に落ちていた当主の懐中時計。ガラスが割れ、針は『21:32』で止まっている。", isPublic: false },
+    { id: "e2", area: "書斎", title: "毒入りの紅茶カップ", text: "半分ほど飲まれた紅茶。カップの縁からは即効性の毒が検出された。注がれたのは21:20以降。", isPublic: false },
+    { id: "e3", area: "書斎の窓", title: "雪の上の足跡", text: "外側の窓の下に、新しいブーツの足跡が残っている。サイズは27cm前後。", isPublic: false },
+    { id: "e4", area: "1階トイレ", title: "濡れたタオル", text: "洗面台に丸められたタオル。薄い茶色いシミがついており、わずかに紅茶の香りがする。", isPublic: false },
+    { id: "e5", area: "裏口", title: "空のガラス小瓶", text: "佐藤が拾った小瓶。ラベルは剥がされているが、蓋の隙間に赤い液体がわずかに残っている。", isPublic: false },
+    { id: "e6", area: "廊下", title: "蓮のボストンバッグ", text: "隙間から、当主の署名が書かれた『遺言書の原本』の端が見えている。", isPublic: false }
+  ],
+  truth: {
+    summary: "犯人は甥の『黒川 蓮』。21:15〜21:20に秘書の高橋が当主と口論して退室したあと、21:30頃に蓮が書斎の裏窓から侵入し、紅茶に毒を混入した。21:32に当主が倒れて懐中時計が割れた。蓮は遺言書を奪い、窓から逃げてトイレで袖口の紅茶のシミを洗った。",
+    decisiveLogic: "①高橋が21:20に出た時は当主は無事だった。\n②懐中時計が『21:32』で止まっているため、犯行は21:20〜21:32の間。\n③21:40にトイレ前で白石が『袖が濡れて紅茶の匂いがする蓮』とすれ違っており、トイレには紅茶のシミがついたタオルがあった。\n④蓮のボストンバッグから遺言書の原本が見つかった。",
+    endingArrested: "四人の証言と証拠がすべて繋がり、黒川蓮はついに観念した。「……ちくしょう、少しの油断だったか」。翌朝、吹雪がやむとともに到着した警察に蓮は引き渡され、白銀荘の長い夜は幕を閉じた。",
+    endingEscaped: "議論の末、疑いは別の人物に向けられてしまった。黒川蓮は小さく息を吐き、誰にも気づかれないようにポケットの中の鍵を握りしめる。吹雪の向こうに消えていく真相を、白銀荘の時計だけが静かに見守っていた。"
+  }
+};
+
+// =========================================================
+// 状態管理（localStorageベース：単一端末でも複数タブでも検証可）
+// =========================================================
+const MASTER_PASSWORD = "soeta";
+const MODEL_NAME = "gemini-2.5-flash";
+
+let state = {
+  roomId: null,
+  role: null, // 'master' | 'player'
+  myCharId: null,
+  scenario: null,
+  phaseIndex: 0,
+  timerSec: 300,
+  timerRunning: false,
+  timerInterval: null,
+  revealedCards: {}, // { e1: true }
+  chats: [],         // { from, to, text, time }
+  votes: {},         // { charId: targetCharId }
+  truthRevealed: false
+};
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  setTimeout(() => el.classList.add("hidden"), 2600);
+}
+
+function saveRoomToStorage() {
+  if (!state.roomId) return;
+  localStorage.setItem("madamys_room_" + state.roomId, JSON.stringify({
+    scenario: state.scenario,
+    phaseIndex: state.phaseIndex,
+    revealedCards: state.revealedCards,
+    chats: state.chats,
+    votes: state.votes,
+    truthRevealed: state.truthRevealed
+  }));
+  localStorage.setItem("madamys_session", JSON.stringify({
+    roomId: state.roomId,
+    role: state.role,
+    myCharId: state.myCharId
+  }));
+}
+
+function loadRoomFromStorage(roomId) {
+  const raw = localStorage.getItem("madamys_room_" + roomId);
+  if (!raw) return null;
+  return JSON.parse(raw);
+}
+
+function generateRoomId() {
+  return "RM-" + Math.floor(1000 + Math.random() * 9000);
+}
+
+// =========================================================
+// 初期化（URLパラメータ & リロード復帰）
+// =========================================================
+window.addEventListener("DOMContentLoaded", () => {
+  const savedKey = localStorage.getItem("madamys_gemini_key");
+  if (savedKey) document.getElementById("geminiKey").value = savedKey;
+
+  const params = new URLSearchParams(location.search);
+  const urlRoom = params.get("room");
+  if (urlRoom) {
+    document.getElementById("joinRoomId").value = urlRoom;
+  }
+
+  // リロード復帰
+  const sessionRaw = localStorage.getItem("madamys_session");
+  if (sessionRaw) {
+    const sess = JSON.parse(sessionRaw);
+    const data = loadRoomFromStorage(sess.roomId);
+    if (data && (!urlRoom || urlRoom === sess.roomId)) {
+      state.roomId = sess.roomId;
+      state.role = sess.role;
+      state.myCharId = sess.myCharId;
+      Object.assign(state, data);
+      if (state.myCharId) {
+        enterGame();
+      } else {
+        enterLobby();
+      }
+      return;
+    }
+  }
+});
+
+// =========================================================
+// 部屋作成（サンプル / Gemini AI生成）
+// =========================================================
+function verifyMasterPass() {
+  const pass = document.getElementById("masterPass").value.trim();
+  if (pass !== MASTER_PASSWORD) {
+    toast("マスターパスワードが違います");
+    return false;
+  }
+  return true;
+}
+
+function createRoomWithSample() {
+  if (!verifyMasterPass()) return;
+  state.roomId = generateRoomId();
+  state.role = "master";
+  state.myCharId = null;
+  state.scenario = JSON.parse(JSON.stringify(SAMPLE_SCENARIO));
+  state.phaseIndex = 0;
+  state.revealedCards = {};
+  state.chats = [];
+  state.votes = {};
+  state.truthRevealed = false;
+  saveRoomToStorage();
+  enterLobby();
+  toast("サンプルストーリーで部屋を作成しました！");
+}
+
+async function createRoomWithAI() {
+  if (!verifyMasterPass()) return;
+  const apiKey = document.getElementById("geminiKey").value.trim();
+  if (!apiKey) {
+    toast("Gemini APIキーを入力してください");
+    return;
+  }
+  localStorage.setItem("madamys_gemini_key", apiKey);
+
+  const theme = document.getElementById("genTheme").value.trim() || "雪山の洋館";
+  const count = Number(document.getElementById("genCount").value) || 4;
+  const diff = document.getElementById("genDiff").value;
+
+  const btn = document.getElementById("btnGenAI");
+  btn.disabled = true;
+  btn.textContent = "⏳ Geminiがシナリオを執筆中…";
+
+  const prompt = `
+あなたは複数人用マーダーミステリー（GMレス形式）のシナリオライターです。
+以下の条件で、スマホ画面だけで遊びきれる完全なシナリオをJSON形式のみで出力してください。
+
+【条件】
+- テーマ: ${theme}
+- 人数: ${count}人（犯人1人、無実${count - 1}人）
+- 難易度: ${diff}
+
+【ルール】
+- 視覚パズル（暗号表・地図の配置）は禁止。すべてテキストの論理で解けること。
+- 全員に「秘密」と「サブミッション」を持たせること。
+- 必ず以下のJSON構造のみを出力すること。
+
+{
+  "title": "作品タイトル",
+  "catchphrase": "30文字以内のキャッチコピー",
+  "intro": "全員に表示する共通導入（300〜450文字）",
+  "phases": [
+    { "name": "Phase 1: 導入・HO読み込み", "minutes": 5, "guide": "読み上げ案内文" },
+    { "name": "Phase 2: 自己紹介・初期議論", "minutes": 10, "guide": "読み上げ案内文" },
+    { "name": "Phase 3: 調査・密談", "minutes": 15, "guide": "読み上げ案内文" },
+    { "name": "Phase 4: 最終議論", "minutes": 10, "guide": "読み上げ案内文" },
+    { "name": "Phase 5: 投票・真相", "minutes": 5, "guide": "読み上げ案内文" }
+  ],
+  "characters": [
+    {
+      "id": "c1",
+      "name": "キャラ名",
+      "profile": "年齢・性別・職業",
+      "role": "犯人 または 無実",
+      "secret": "秘密の背景・行動記録",
+      "mission": "勝利条件・サブミッション",
+      "initialInfo": "初期所持情報"
+    }
+  ],
+  "evidenceCards": [
+    { "id": "e1", "area": "エリア名", "title": "カード名", "text": "本文", "isPublic": false }
+  ],
+  "truth": {
+    "summary": "事件の全貌",
+    "decisiveLogic": "論理的決定打",
+    "endingArrested": "逮捕ルート結末",
+    "endingEscaped": "逃亡ルート結末"
+  }
+}
+`.trim();
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.9
+          }
+        })
+      }
+    );
+
+    if (!res.ok) {
+      throw new Error(`APIエラー (${res.status})`);
+    }
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const parsed = JSON.parse(raw);
+
+    state.roomId = generateRoomId();
+    state.role = "master";
+    state.myCharId = null;
+    state.scenario = parsed;
+    state.phaseIndex = 0;
+    state.revealedCards = {};
+    state.chats = [];
+    state.votes = {};
+    state.truthRevealed = false;
+    saveRoomToStorage();
+    enterLobby();
+    toast("AIシナリオを生成しました！");
+  } catch (err) {
+    toast("生成失敗: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "✨ Geminiでシナリオ生成して部屋作成";
+  }
+}
+
+function joinRoomByInput() {
+  const id = document.getElementById("joinRoomId").value.trim().toUpperCase();
+  const data = loadRoomFromStorage(id);
+  if (!data) {
+    toast("部屋が見つかりません（同一ブラウザ内のみローカル保存中）");
+    return;
+  }
+  state.roomId = id;
+  state.role = "player";
+  state.myCharId = null;
+  Object.assign(state, data);
+  saveRoomToStorage();
+  enterLobby();
+}
+
+// =========================================================
+// ロビー表示・QRコード
+// =========================================================
+function enterLobby() {
+  document.getElementById("viewHome").classList.add("hidden");
+  document.getElementById("viewLobby").classList.remove("hidden");
+  document.getElementById("viewGame").classList.add("hidden");
+  document.getElementById("bottomNav").classList.add("hidden");
+
+  document.getElementById("headerTitle").textContent = state.scenario.title;
+  document.getElementById("lobbyTitle").textContent = state.scenario.title;
+  document.getElementById("lobbyRoomBadge").textContent = state.roomId;
+  document.getElementById("lobbyCatch").textContent = state.scenario.catchphrase;
+  document.getElementById("drawerRoomId").textContent = state.roomId;
+  document.getElementById("drawerRole").textContent = state.role === "master" ? "マスター" : "プレイヤー";
+
+  // URL・QRコード
+  const shareUrl = `${location.origin}${location.pathname}?room=${encodeURIComponent(state.roomId)}`;
+  document.getElementById("shareArea").classList.remove("hidden");
+  document.getElementById("shareUrlInput").value = shareUrl;
+  const qrEl = document.getElementById("qrcode");
+  qrEl.innerHTML = "";
+  new QRCode(qrEl, { text: shareUrl, width: 150, height: 150 });
+
+  // キャラ選択リスト
+  const listEl = document.getElementById("charSelectList");
+  listEl.innerHTML = "";
+  state.scenario.characters.forEach(c => {
+    const div = document.createElement("div");
+    div.className = "card";
+    div.style.marginBottom = "10px";
+    div.innerHTML = `
+      <strong>${c.name}</strong>
+      <div class="muted">${c.profile}</div>
+      <button class="btn secondary small" style="margin-top:8px;" onclick="selectCharacter('${c.id}')">このキャラで参加</button>
+    `;
+    listEl.appendChild(div);
+  });
+}
+
+function copyShareUrl() {
+  const inp = document.getElementById("shareUrlInput");
+  inp.select();
+  navigator.clipboard?.writeText(inp.value);
+  toast("招待URLをコピーしました");
+}
+
+function selectCharacter(charId) {
+  state.myCharId = charId;
+  saveRoomToStorage();
+  enterGame();
+}
+
+// =========================================================
+// ゲーム本編表示
+// =========================================================
+function enterGame() {
+  document.getElementById("viewHome").classList.add("hidden");
+  document.getElementById("viewLobby").classList.add("hidden");
+  document.getElementById("viewGame").classList.remove("hidden");
+  document.getElementById("bottomNav").classList.remove("hidden");
+
+  document.getElementById("gameTitle").textContent = state.scenario.title;
+  document.getElementById("gameCatch").textContent = state.scenario.catchphrase;
+  document.getElementById("gameIntro").textContent = state.scenario.intro;
+  document.getElementById("drawerRoomId").textContent = state.roomId;
+  document.getElementById("drawerRole").textContent = state.role === "master" ? "マスター" : "プレイヤー";
+
+  renderPhase();
+  renderHO();
+  renderEvidence();
+  setupChatTargets();
+  renderChat();
+  setupVoteSelect();
+  renderVoteResults();
+  renderTruth();
+  switchTab("Flow");
+}
+
+function switchTab(name) {
+  ["Flow", "HO", "Evidence", "Chat", "Vote"].forEach(t => {
+    document.getElementById("tab" + t).classList.toggle("hidden", t !== name);
+    document.getElementById("nav" + t).classList.toggle("active", t === name);
+  });
+}
+
+// フェーズ＆タイマー
+function renderPhase() {
+  const ph = state.scenario.phases[state.phaseIndex] || state.scenario.phases[0];
+  document.getElementById("phaseBadge").textContent = ph.name;
+  document.getElementById("phaseGuide").textContent = ph.guide;
+  state.timerSec = (ph.minutes || 5) * 60;
+  updateTimerDisplay();
+}
+function nextPhase() {
+  if (state.phaseIndex < state.scenario.phases.length - 1) {
+    state.phaseIndex++;
+    timerPause();
+    renderPhase();
+    saveRoomToStorage();
+  }
+}
+function prevPhase() {
+  if (state.phaseIndex > 0) {
+    state.phaseIndex--;
+    timerPause();
+    renderPhase();
+    saveRoomToStorage();
+  }
+}
+function updateTimerDisplay() {
+  const m = String(Math.floor(state.timerSec / 60)).padStart(2, "0");
+  const s = String(state.timerSec % 60).padStart(2, "0");
+  document.getElementById("timerDisplay").textContent = `${m}:${s}`;
+}
+function timerStart() {
+  if (state.timerRunning) return;
+  state.timerRunning = true;
+  state.timerInterval = setInterval(() => {
+    if (state.timerSec > 0) {
+      state.timerSec--;
+      updateTimerDisplay();
+    } else {
+      timerPause();
+      toast("⏰ タイマーが終了しました！");
+    }
+  }, 1000);
+}
+function timerPause() {
+  state.timerRunning = false;
+  clearInterval(state.timerInterval);
+}
+function timerReset() {
+  timerPause();
+  renderPhase();
+}
+
+// HO
+function renderHO() {
+  const me = state.scenario.characters.find(c => c.id === state.myCharId);
+  if (!me) return;
+  document.getElementById("hoName").textContent = me.name;
+  const badge = document.getElementById("hoRoleBadge");
+  badge.textContent = me.role;
+  badge.className = "badge " + (me.role.includes("犯人") ? "culprit" : "innocent");
+  document.getElementById("hoProfile").textContent = me.profile;
+  document.getElementById("hoSecret").textContent = me.secret;
+  document.getElementById("hoMission").textContent = me.mission;
+  document.getElementById("hoInitial").textContent = me.initialInfo;
+}
+
+// 証拠カード
+function renderEvidence() {
+  const wrap = document.getElementById("evidenceList");
+  wrap.innerHTML = "";
+  state.scenario.evidenceCards.forEach(card => {
+    const opened = !!state.revealedCards[card.id];
+    const el = document.createElement("div");
+    el.className = "card";
+    el.style.background = "var(--card-2)";
+    if (!opened) {
+      el.innerHTML = `
+        <div class="row">
+          <div><span class="badge">${card.area}</span> <strong>${card.title}</strong></div>
+          <button class="btn small" onclick="openEvidence('${card.id}')">調査する</button>
+        </div>
+      `;
+    } else {
+      el.innerHTML = `
+        <div class="row" style="margin-bottom:6px;">
+          <div><span class="badge">${card.area}</span> <strong>${card.title}</strong></div>
+          <span class="badge ok">開示済み</span>
+        </div>
+        <div class="pre">${card.text}</div>
+      `;
+    }
+    wrap.appendChild(el);
+  });
+}
+function openEvidence(id) {
+  state.revealedCards[id] = true;
+  saveRoomToStorage();
+  renderEvidence();
+  toast("証拠カードを開示しました");
+}
+
+// 密談チャット
+function setupChatTargets() {
+  const sel = document.getElementById("chatTarget");
+  sel.innerHTML = "";
+  state.scenario.characters.forEach(c => {
+    if (c.id === state.myCharId) return;
+    const opt = document.createElement("option");
+    opt.value = c.id;
+    opt.textContent = c.name;
+    sel.appendChild(opt);
+  });
+}
+function sendChat() {
+  const inp = document.getElementById("chatInput");
+  const text = inp.value.trim();
+  const to = document.getElementById("chatTarget").value;
+  if (!text || !to) return;
+  state.chats.push({
+    from: state.myCharId,
+    to,
+    text,
+    time: new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })
+  });
+  inp.value = "";
+  saveRoomToStorage();
+  renderChat();
+}
+function renderChat() {
+  const box = document.getElementById("chatBox");
+  const target = document.getElementById("chatTarget").value;
+  box.innerHTML = "";
+  const filtered = state.chats.filter(m =>
+    (m.from === state.myCharId && m.to === target) ||
+    (m.from === target && m.to === state.myCharId)
+  );
+  if (filtered.length === 0) {
+    box.innerHTML = `<div class="muted" style="text-align:center; padding:12px;">まだメッセージはありません</div>`;
+    return;
+  }
+  filtered.forEach(m => {
+    const sender = state.scenario.characters.find(c => c.id === m.from)?.name || "不明";
+    const div = document.createElement("div");
+    div.className = "msg" + (m.from === state.myCharId ? " mine" : "");
+    div.innerHTML = `<div class="meta">${sender} ・ ${m.time}</div><div>${m.text}</div>`;
+    box.appendChild(div);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+// 投票・真相
+function setupVoteSelect() {
+  const sel = document.getElementById("voteSelect");
+  sel.innerHTML = "";
+  state.scenario.characters.forEach(c => {
+    const opt = document.createElement("option");
+    opt.value = c.id;
+    opt.textContent = c.name;
+    sel.appendChild(opt);
+  });
+}
+function submitVote() {
+  const target = document.getElementById("voteSelect").value;
+  state.votes[state.myCharId] = target;
+  saveRoomToStorage();
+  renderVoteResults();
+  toast("投票を記録しました！");
+}
+function renderVoteResults() {
+  const area = document.getElementById("voteResultArea");
+  const entries = Object.entries(state.votes);
+  if (entries.length === 0) {
+    area.innerHTML = `<div class="muted">まだ投票はありません</div>`;
+    return;
+  }
+  let html = "<h3>現在の投票状況</h3>";
+  entries.forEach(([from, to]) => {
+    const fn = state.scenario.characters.find(c => c.id === from)?.name || from;
+    const tn = state.scenario.characters.find(c => c.id === to)?.name || to;
+    html += `<div class="muted">・${fn} → <strong>${tn}</strong></div>`;
+  });
+  area.innerHTML = html;
+}
+function revealTruth() {
+  state.truthRevealed = true;
+  saveRoomToStorage();
+  renderTruth();
+}
+function renderTruth() {
+  const t = state.scenario.truth;
+  document.getElementById("truthSummary").textContent = t.summary;
+  document.getElementById("truthLogic").textContent = t.decisiveLogic;
+  document.getElementById("truthArrested").textContent = t.endingArrested;
+  document.getElementById("truthEscaped").textContent = t.endingEscaped;
+  document.getElementById("truthContent").classList.toggle("hidden", !state.truthRevealed);
+  document.getElementById("btnRevealTruth").textContent = state.truthRevealed ? "解禁済み" : "一斉解禁";
+}
+
+// メニュー操作
+function toggleDrawer(show) {
+  document.getElementById("drawerBg").classList.toggle("hidden", !show);
+  document.getElementById("drawer").classList.toggle("hidden", !show);
+}
+function showRulesModal() {
+  toggleDrawer(false);
+  alert(
+    "【GMレス AIマダミスの遊び方】\n" +
+    "1. 『進行』タブのタイマーと案内文に従って議論します。\n" +
+    "2. 『自分のHO』は他の人に見せないでください。\n" +
+    "3. 『証拠』タブでカードを開示し、推理に活かします。\n" +
+    "4. 秘密の話は『密談』タブで1対1で行えます。\n" +
+    "5. 最後に『投票』タブで犯人を指名し、真相解説を解禁します。"
+  );
+}
+function goHomeMenu() {
+  toggleDrawer(false);
+  if (!state.roomId) return;
+  state.myCharId = null;
+  saveRoomToStorage();
+  enterLobby();
+}
+function rejoinMaster() {
+  toggleDrawer(false);
+  if (!state.roomId) {
+    toast("現在入室している部屋がありません");
+    return;
+  }
+  const pass = prompt("マスターパスワードを入力してください");
+  if (pass === MASTER_PASSWORD) {
+    state.role = "master";
+    saveRoomToStorage();
+    enterLobby();
+    toast("マスターとして再入室しました");
+  } else {
+    toast("パスワードが違います");
+  }
+}
+function logoutRoom() {
+  toggleDrawer(false);
+  timerPause();
+  localStorage.removeItem("madamys_session");
+  state.roomId = null;
+  state.role = null;
+  state.myCharId = null;
+  document.getElementById("viewHome").classList.remove("hidden");
+  document.getElementById("viewLobby").classList.add("hidden");
+  document.getElementById("viewGame").classList.add("hidden");
+  document.getElementById("bottomNav").classList.add("hidden");
+  document.getElementById("headerTitle").textContent = "🕵️ GMレス AIマダミス";
+  toast("ログアウトしました");
+}
+</script>
+</body>
+</html>
