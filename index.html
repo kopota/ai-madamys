@@ -313,6 +313,35 @@
       padding: 18px; width: 100%; max-width: 420px; max-height: 85vh; overflow-y: auto;
     }
     .action-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    body { padding-bottom: 118px; } /* 固定タイマー分だけ余白を拡張 */
+    .sticky-timer-bar {
+      position: fixed;
+      bottom: 62px; /* bottom-nav のすぐ上 */
+      left: 0; right: 0;
+      z-index: 59;
+      background: rgba(26, 29, 39, 0.96);
+      border-top: 1px solid var(--border);
+      padding: 6px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+    .sticky-timer-bar .t-time {
+      font-weight: 800;
+      font-size: 16px;
+      color: var(--text);
+      letter-spacing: 1px;
+    }
+    .sticky-timer-bar .t-end {
+      color: var(--gold);
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .sticky-timer-bar.timeup {
+      background: rgba(225, 29, 72, 0.35);
+      border-top-color: var(--accent);
+    }
   </style>
 </head>
 <body>
@@ -500,7 +529,7 @@
         <p class="muted" id="gameCatch"></p>
         <div class="timer-box" id="timerDisplay">05:00</div>
         <div class="muted" id="endTimeDisplay" style="text-align:center; margin-bottom:8px; font-weight:700; color:var(--gold);"></div>
-        <div class="row">
+        <div class="row hidden" id="masterTimerControls">
           <button class="btn secondary small" onclick="timerStart()">▶ 開始</button>
           <button class="btn secondary small" onclick="timerPause()">⏸ 一時停止</button>
           <button class="btn secondary small" onclick="timerReset()">↺ リセット</button>
@@ -646,7 +675,7 @@
       <div class="card" id="truthCard">
         <div class="row">
           <h2 style="margin:0;">📖 真相解説・エンディング</h2>
-          <button class="btn secondary small" id="btnRevealTruth" onclick="revealTruth()">一斉解禁</button>
+          <button class="btn secondary small hidden" id="btnRevealTruth" onclick="revealTruth()">一斉解禁</button>
         </div>
         <div id="truthContent" class="hidden">
           <h3>事件の全貌</h3>
@@ -663,6 +692,12 @@
     </div>
   </section>
 </main>
+
+<div id="stickyTimerBar" class="sticky-timer-bar hidden">
+  <span>⏱ <span id="stickyTimerPhase" class="muted" style="font-size:11px;">Phase 1</span></span>
+  <span id="stickyTimerText" class="t-time">05:00</span>
+  <span id="stickyEndTime" class="t-end">終了 --:--</span>
+</div>
 
 <nav class="bottom-nav hidden" id="bottomNav">
   <button onclick="switchTab('Flow')" id="navFlow" class="active"><span class="ico">🕒</span>進行</button>
@@ -839,14 +874,14 @@ function toast(msg) {
 
 // スケール計算（余りが出るカード総数設計）
 function getScaleSpecs(minutes, playerCount) {
-  let tickets = 2;
+  let tickets = 2; // 最低2回に固定
   let label = "短編";
   let hoLen = "300〜450文字";
   let secretChat = "あり（1回）";
   let phaseCount = 5;
 
   if (minutes <= 20) {
-    tickets = 1; label = "超短編"; hoLen = "150〜250文字"; secretChat = "なし（全体議論中心）"; phaseCount = 3;
+    tickets = 2; label = "超短編"; hoLen = "150〜250文字"; secretChat = "なし（全体議論中心）"; phaseCount = 3;
   } else if (minutes <= 45) {
     tickets = 2; label = "短編"; hoLen = "300〜450文字"; secretChat = "あり（1回）"; phaseCount = 5;
   } else if (minutes <= 90) {
@@ -1062,6 +1097,28 @@ function startLocalTimerLoop() {
       const mm = String(endDate.getMinutes()).padStart(2, "0");
       endEl.textContent = `⏳ 全体の終了予定：${hh}:${mm}（残り約${Math.ceil(totalRemSec / 60)}分）`;
     }
+
+    // 下部固定タイマーバーの更新
+    const sBar = document.getElementById("stickyTimerBar");
+    const sText = document.getElementById("stickyTimerText");
+    const sEnd = document.getElementById("stickyEndTime");
+    const sPhase = document.getElementById("stickyTimerPhase");
+    if (sBar && sText && sEnd) {
+      sText.textContent = `${m}:${s}`;
+      sBar.classList.toggle("timeup", sec === 0 && !!state.timerEndsAt);
+      if (state.scenario?.phases) {
+        const curPh = state.scenario.phases[state.phaseIndex] || state.scenario.phases[0];
+        if (sPhase) sPhase.textContent = (curPh.name || "").split(":")[0];
+        let totalRemSec = sec;
+        for (let i = state.phaseIndex + 1; i < state.scenario.phases.length; i++) {
+          totalRemSec += (state.scenario.phases[i].minutes || 0) * 60;
+        }
+        const endDate = new Date(Date.now() + totalRemSec * 1000);
+        const hh = String(endDate.getHours()).padStart(2, "0");
+        const mm = String(endDate.getMinutes()).padStart(2, "0");
+        sEnd.textContent = `終了 ${hh}:${mm}`;
+      }
+    }
   }, 500);
 }
 
@@ -1116,10 +1173,10 @@ function copyScenarioPrompt() {
   const spec = getScaleSpecs(selectedMinutes, count);
 
   const diffRule = selectedDiff === "やさしい"
-    ? "1ステップの単純な矛盾で犯人を特定できるようにし、無実の人の秘密は軽めにする。"
+    ? "【やさしい設計】トリックは1つだけ。決定的な証拠カードを1枚見つければ1ステップの論理（アリバイ矛盾）で犯人を特定できる。無実の人の秘密は犯行と無関係な軽いもの（恥ずかしいミス等）にする。"
     : selectedDiff === "むずかしい"
-    ? "多層的なトリック・時系列のズレ・ミスリードを入れ、無実の全員に強い動機と秘密を持たせる。"
-    : "2ステップ以上の証言・証拠の組み合わせで矛盾が崩れるバランスにする。";
+    ? "【むずかしい設計】時系列トリック・偽装工作・ミスリードを必ず組み込む。証拠カード1枚では犯人が決まらず、3人以上の証言と複数の証拠を突き合わせないと矛盾が崩れないようにする。無実の全員にも「犯行時刻に現場付近にいた理由」と「強い動機」を持たせ、容疑が割れる設計にする。"
+    : "【ふつう設計】2ステップの論理（Aの証言とBの証拠を組み合わせるとCの嘘がバレる）で犯人を特定できるバランスにする。無実の1人には少し怪しい行動・秘密を持たせる。";
 
   const prompt = `
 あなたは複数人用マーダーミステリー（GMレス形式）のシナリオライターです。
@@ -1148,7 +1205,8 @@ function copyScenarioPrompt() {
 - 舞台が分かる、スマホ画面幅（全角15〜18文字以内）に収まるシンプルなテキスト見取り図を "mapText" に出力すること。
 
 【投票後のアクションフェイズ（グループSNE風・半自動）】
-- 投票終了後に、各キャラがサブミッション達成や結末分岐のために行う「アクションフェイズ（逃亡・自白・守る・封印・発掘・アイテム使用など）」を必ず組み込むこと。
+- このフェイズは**投票終了後**に発生する。そのため「犯人だと疑われやすくなる」「投票のリスクが高まる」といった**投票前の前提になる効果は禁止**。
+- 投票結果がどうであっても意味のあるアクション（例：サブミッションの達成・妨害、他キャラを共犯／身代わりに仕立て上げる、捕まっても脱出・逃亡する、秘密の品を持ち出す／封印する）を各キャラに2〜3個ずつ（必ず「何もしない（見守る）」も含めて）用意すること。
 - 各キャラの "specialActions" に、2〜3個の行動候補をオブジェクト形式で入れること（必ず「何もしない（見守る）」も含める）。
 - 各アクションには、プログラムの固定ルールに縛られない自由な "effect"（発動条件・成功／失敗テキスト）を書くこと。
 
@@ -1387,6 +1445,7 @@ function enterLobby() {
   document.getElementById("viewLobby").classList.remove("hidden");
   document.getElementById("viewGame").classList.add("hidden");
   document.getElementById("bottomNav").classList.add("hidden");
+  document.getElementById("stickyTimerBar").classList.add("hidden");
 
   document.getElementById("headerTitle").textContent = state.scenario.title;
   document.getElementById("lobbyTitle").textContent = state.scenario.title;
@@ -1478,6 +1537,9 @@ function enterGame() {
   document.getElementById("viewLobby").classList.add("hidden");
   document.getElementById("viewGame").classList.remove("hidden");
   document.getElementById("bottomNav").classList.remove("hidden");
+  document.getElementById("stickyTimerBar").classList.remove("hidden");
+  document.getElementById("masterTimerControls").classList.toggle("hidden", state.role !== "master");
+  document.getElementById("btnRevealTruth").classList.toggle("hidden", state.role !== "master");
 
   document.getElementById("gameTitle").textContent = state.scenario.title;
   document.getElementById("gameCatch").textContent = state.scenario.catchphrase || "";
@@ -1976,12 +2038,9 @@ function setupVoteSelect() {
 function submitVote() {
   const target = document.getElementById("voteSelect").value;
   state.votes[state.myCharId] = target;
-  const totalPlayers = state.scenario.characters.length;
-  const isAllVoted = Object.keys(state.votes).length >= totalPlayers;
-  const patch = { [`votes.${state.myCharId}`]: target };
-  if (isAllVoted) patch.votesRevealed = true;
-  saveRoomToCloud(patch);
-  toast(isAllVoted ? "全員投票完了！結果を開示しました" : "投票を記録しました");
+  // 自動オープンはしない（votesRevealed は変更しない）
+  saveRoomToCloud({ [`votes.${state.myCharId}`]: target });
+  toast("投票を記録しました");
 }
 function masterOpenVotes() {
   saveRoomToCloud({ votesRevealed: true });
@@ -1995,7 +2054,11 @@ function renderVoteResults() {
     return;
   }
   if (!state.votesRevealed) {
-    area.innerHTML = `<h3>投票状況（${entries.length} / ${totalPlayers}人 完了）</h3>` +
+    const isAllDone = entries.length >= totalPlayers;
+    const doneMark = isAllDone
+      ? `<div class="badge live" style="margin-bottom:8px; font-size:12px;">✅ 全員投票完了！（マスターのオープン待ち）</div>`
+      : "";
+    area.innerHTML = `${doneMark}<h3>投票状況（${entries.length} / ${totalPlayers}人 完了）</h3>` +
       entries.map(([f]) => `<div class="muted">・${getCharName(f)}：投票済み（秘密）</div>`).join("");
     return;
   }
@@ -2091,14 +2154,9 @@ function submitSpecialAction() {
 
   const entry = { action: actionLabel, effect: actionEffect, targetId: targetId || "" };
   state.specialActions[state.myCharId] = entry;
-
-  const totalPlayers = state.scenario.characters.length;
-  const isAllDone = Object.keys(state.specialActions).length >= totalPlayers;
-  const patch = { [`specialActions.${state.myCharId}`]: entry };
-  if (isAllDone) patch.actionsRevealed = true;
-
-  saveRoomToCloud(patch);
-  toast(isAllDone ? "全員確定！アクションを一斉オープンしました" : "アクションを秘密確定しました");
+  // 自動オープンはしない（actionsRevealed は変更しない）
+  saveRoomToCloud({ [`specialActions.${state.myCharId}`]: entry });
+  toast("アクションを秘密確定しました");
 }
 
 function masterOpenActions() {
@@ -2121,7 +2179,11 @@ function renderActionResults() {
     return;
   }
   if (!state.actionsRevealed) {
-    area.innerHTML = `<h3>確定状況（${entries.length} / ${totalPlayers}人 完了）</h3>` +
+    const isAllDone = entries.length >= totalPlayers;
+    const doneMark = isAllDone
+      ? `<div class="badge live" style="margin-bottom:8px; font-size:12px;">✅ 全員確定完了！（マスターのオープン待ち）</div>`
+      : "";
+    area.innerHTML = `${doneMark}<h3>確定状況（${entries.length} / ${totalPlayers}人 完了）</h3>` +
       entries.map(([f]) => `<div class="muted">・${getCharName(f)}：確定済み（秘密）</div>`).join("");
     return;
   }
@@ -2224,6 +2286,7 @@ function logoutRoom() {
   document.getElementById("viewLobby").classList.add("hidden");
   document.getElementById("viewGame").classList.add("hidden");
   document.getElementById("bottomNav").classList.add("hidden");
+  document.getElementById("stickyTimerBar").classList.add("hidden");
   document.getElementById("headerTitle").textContent = "🕵️ GMレス AIマダミス";
   toast("ログアウトしました");
 }
