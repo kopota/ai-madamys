@@ -518,8 +518,20 @@
       </div>
 
       <div class="card hidden" id="mapCard">
-        <h2>🗺 現場・見取り図</h2>
-        <pre id="gameMapText" class="map-pre"></pre>
+        <div class="row">
+          <h2 style="margin:0;">🗺 現場・見取り図</h2>
+          <button type="button" class="btn secondary small hidden" id="btnCopyMapPrompt" onclick="copyMapImagePrompt()">📋 画像用プロンプト</button>
+        </div>
+        <!-- アップロードされた地図画像 -->
+        <img id="gameMapImage" class="hidden" style="width:100%; border-radius:10px; border:1px solid var(--border); margin-top:8px;" alt="現場見取り図" />
+        <!-- テキスト見取り図（画像未設定時のフォールバック） -->
+        <pre id="gameMapText" class="map-pre" style="margin-top:8px;"></pre>
+        <!-- マスター専用：画像アップロード -->
+        <div id="mapUploadArea" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);">
+          <label style="margin-top:0;">👑 地図画像をアップロード（全員に同期）</label>
+          <input type="file" accept="image/*" onchange="uploadMapImage(event)" style="font-size:13px;" />
+          <button type="button" class="btn secondary small" style="margin-top:6px; color:#fda4af;" onclick="clearMapImage()">画像を削除してテキストに戻す</button>
+        </div>
       </div>
     </div>
 
@@ -806,7 +818,8 @@ let state = {
   votesRevealed: false,
   specialActions: {},
   actionsRevealed: false,
-  truthRevealed: false
+  truthRevealed: false,
+  mapImageData: null
 };
 
 function toast(msg) {
@@ -982,6 +995,7 @@ function subscribeRoom(roomId) {
     state.specialActions = data.specialActions || {};
     state.actionsRevealed = !!data.actionsRevealed;
     state.truthRevealed = !!data.truthRevealed;
+    state.mapImageData = data.mapImageData || null;
 
     badge.textContent = "● 同期中";
     badge.classList.add("live");
@@ -1142,6 +1156,7 @@ function copyScenarioPrompt() {
   "catchphrase": "30文字以内のキャッチコピー（ネタバレなし）",
   "intro": "全員に表示する共通導入",
   "mapText": "┌─────┬─────┐\\n│書斎 │廊下 │\\n└─────┴─────┘",
+  "mapImagePrompt": "2D top-down architectural floor plan of the setting, clean minimalist board game map style, rooms labeled in Japanese matching mapText. No blood, no dead bodies, no spoilers, high contrast, readable on smartphone.",
   "actionPhaseGuide": "投票が終了しました。各自、最後の秘密アクションを1つ選んで確定してください。",
   "phases": [
     { "name": "Phase 1: 導入・HO読み込み", "minutes": 5, "guide": "読み上げ案内文" }
@@ -1206,6 +1221,7 @@ async function createAndUploadRoom(scenarioObj) {
     specialActions: {},
     actionsRevealed: false,
     truthRevealed: false,
+    mapImageData: null,
     createdAt: Date.now()
   };
 
@@ -1513,13 +1529,26 @@ function renderPublicInfo() {
 
   const mapCard = document.getElementById("mapCard");
   const mapEl = document.getElementById("gameMapText");
-  if (mapCard && mapEl) {
-    if (state.scenario.mapText) {
-      mapCard.classList.remove("hidden");
-      mapEl.textContent = state.scenario.mapText;
+  const mapImg = document.getElementById("gameMapImage");
+  const btnCopyMap = document.getElementById("btnCopyMapPrompt");
+  const mapUploadArea = document.getElementById("mapUploadArea");
+
+  if (mapCard) {
+    const hasMap = !!(state.scenario.mapText || state.scenario.mapImagePrompt || state.mapImageData);
+    mapCard.classList.toggle("hidden", !hasMap && state.role !== "master");
+
+    if (state.mapImageData) {
+      mapImg.src = state.mapImageData;
+      mapImg.classList.remove("hidden");
+      mapEl.classList.add("hidden");
     } else {
-      mapCard.classList.add("hidden");
+      mapImg.classList.add("hidden");
+      mapEl.classList.toggle("hidden", !state.scenario.mapText);
+      mapEl.textContent = state.scenario.mapText || "";
     }
+
+    if (btnCopyMap) btnCopyMap.classList.toggle("hidden", !state.scenario.mapImagePrompt);
+    if (mapUploadArea) mapUploadArea.classList.toggle("hidden", state.role !== "master");
   }
 }
 
@@ -2185,6 +2214,51 @@ function logoutRoom() {
   document.getElementById("bottomNav").classList.add("hidden");
   document.getElementById("headerTitle").textContent = "🕵️ GMレス AIマダミス";
   toast("ログアウトしました");
+}
+
+function copyMapImagePrompt() {
+  const p = state.scenario?.mapImagePrompt;
+  if (!p) { toast("地図用の画像プロンプトがありません"); return; }
+  navigator.clipboard?.writeText(p).then(() => {
+    toast("地図生成用プロンプトをコピーしました！ナノバナナに貼ってください");
+  }).catch(() => {
+    prompt("以下をコピーして画像生成に使ってください", p);
+  });
+}
+
+function uploadMapImage(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      // Firestore容量上限対策：最大幅1000pxに自動リサイズ＋JPEG圧縮
+      const maxW = 1000;
+      const scale = img.width > maxW ? maxW / img.width : 1;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const compressed = canvas.toDataURL("image/jpeg", 0.75);
+
+      state.mapImageData = compressed;
+      saveRoomToCloud({ mapImageData: compressed });
+      renderPublicInfo();
+      toast("地図画像をアップロードして全員に同期しました！");
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearMapImage() {
+  if (!confirm("アップロードした地図画像を削除しますか？")) return;
+  state.mapImageData = null;
+  saveRoomToCloud({ mapImageData: null });
+  renderPublicInfo();
+  toast("地図画像を削除しました");
 }
 </script>
 </body>
