@@ -385,6 +385,15 @@
     </div>
 
     <div class="card">
+      <h2>📋 Geminiアプリ連携（安定・おすすめ）</h2>
+      <p class="muted">APIエラーや待ち時間を回避できます。普段のGeminiでシナリオを作って貼り付けるだけです。</p>
+      <button type="button" class="btn blue" onclick="copyScenarioPrompt()">① 作成用プロンプトをコピー</button>
+      <label>② Geminiが出力したJSONをここに貼り付け</label>
+      <textarea id="importJsonInput" rows="5" placeholder='{ "title": "...", "characters": [...], "evidenceCards": [...] }'></textarea>
+      <button type="button" class="btn ok" onclick="createRoomFromJson()">🚀 このJSONで部屋を作成する</button>
+    </div>
+
+    <div class="card">
       <h2>👥 プレイヤー入室</h2>
       <label>部屋ID（URLから自動入力されます）</label>
       <input type="text" id="joinRoomId" placeholder="例: RM-1234" />
@@ -1634,6 +1643,106 @@ function logoutRoom() {
   document.getElementById("bottomNav").classList.add("hidden");
   document.getElementById("headerTitle").textContent = "🕵️ GMレス AIマダミス";
   toast("ログアウトしました");
+}
+
+function copyScenarioPrompt() {
+  const theme = document.getElementById("genTheme").value.trim() || "雪山の洋館";
+  const count = Number(document.getElementById("genCount").value) || 4;
+  const spec = getScaleSpecs(selectedMinutes, count);
+
+  const diffRule = selectedDiff === "やさしい"
+    ? "1ステップの単純な矛盾で犯人を特定できるようにし、無実の人の秘密は軽めにする。"
+    : selectedDiff === "むずかしい"
+    ? "多層的なトリック・時系列のズレ・ミスリードを入れ、無実の全員に強い動機と秘密を持たせる。"
+    : "2ステップ以上の証言・証拠の組み合わせで矛盾が崩れるバランスにする。";
+
+  const promptText = `
+あなたは複数人用マーダーミステリー（GMレス形式）のシナリオライターです。
+以下の条件で、スマホ画面だけで遊びきれる完全なシナリオを **JSON形式のみ** で出力してください（前置き・解説は不要）。
+
+【条件】
+- テーマ: ${theme}
+- 人数: ${count}人（犯人1人、無実${count - 1}人）
+- 難易度: ${selectedDiff}（${diffRule}）
+- プレイ時間: 合計${selectedMinutes}分（phasesのminutesの合計が概ね${selectedMinutes}分になるよう配分）
+- ボリューム: 各キャラのsecretは${spec.hoLen}程度。evidenceCardsは${spec.cards}枚。
+
+【ルール】
+- 視覚パズル（暗号表・地図の配置）は禁止。すべてテキストの論理で解けること。
+- evidenceCardsのcategoryは必ず「死体・現場」「場・エリア」「人物・所持品」「アイテム」のいずれかにする。
+- 全員に「知られたくない秘密」と「サブミッション」を持たせること。
+
+{
+  "title": "作品タイトル",
+  "difficulty": "${selectedDiff}",
+  "playMinutes": ${selectedMinutes},
+  "catchphrase": "30文字以内のキャッチコピー（ネタバレなし）",
+  "intro": "全員に表示する共通導入",
+  "phases": [
+    { "name": "Phase 1: 導入・HO読み込み", "minutes": 5, "guide": "読み上げ案内文" }
+  ],
+  "characters": [
+    {
+      "id": "c1",
+      "name": "キャラ名",
+      "profile": "年齢・性別・職業",
+      "role": "犯人 または 無実",
+      "secret": "秘密の背景・行動記録",
+      "mission": "勝利条件・サブミッション",
+      "initialInfo": "初期所持情報"
+    }
+  ],
+  "evidenceCards": [
+    { "id": "e1", "category": "死体・現場", "area": "エリア名", "title": "カード名", "text": "本文" }
+  ],
+  "truth": {
+    "summary": "事件の全貌",
+    "decisiveLogic": "論理的決定打",
+    "endingArrested": "逮捕ルート結末",
+    "endingEscaped": "逃亡ルート結末"
+  }
+}
+`.trim();
+
+  const clipboardPromise = navigator.clipboard?.writeText(promptText);
+  if (clipboardPromise) {
+    clipboardPromise.then(() => {
+      toast("プロンプトをコピーしました！Geminiに貼り付けてください");
+    }).catch(() => {
+      window.prompt("以下をコピーしてGeminiに貼り付けてください", promptText);
+    });
+  } else {
+    window.prompt("以下をコピーしてGeminiに貼り付けてください", promptText);
+  }
+}
+
+function createRoomFromJson() {
+  if (!verifyMasterPass()) return;
+  const raw = document.getElementById("importJsonInput").value.trim();
+  if (!raw) { toast("JSONを貼り付けてください"); return; }
+
+  try {
+    const parsed = extractJsonObject(raw);
+    if (!parsed.title || !Array.isArray(parsed.characters) || !Array.isArray(parsed.evidenceCards)) {
+      throw new Error("必要な項目（title / characters / evidenceCards）が足りません");
+    }
+
+    state.roomId = generateRoomId();
+    state.role = "master";
+    state.myCharId = null;
+    state.scenario = parsed;
+    state.phaseIndex = 0;
+    state.cardLocations = initCardLocations(parsed);
+    state.tradeOffers = [];
+    state.chats = [];
+    state.votes = {};
+    state.truthRevealed = false;
+    saveRoomToStorage();
+    enterLobby();
+    toast("JSONから部屋を作成しました！");
+  } catch (err) {
+    toast("JSON読み込みエラー: " + err.message);
+  }
 }
 </script>
 </body>
