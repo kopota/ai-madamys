@@ -5,304 +5,122 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>GMレス AIマダミス</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <!-- Firebase SDK (compat版・単一HTMLでそのまま動作) -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <style>
-    :root {
-      --bg: #0f1117;
-      --card: #1a1d27;
-      --card-2: #242836;
-      --text: #f3f4f6;
-      --muted: #9ca3af;
-      --accent: #e11d48;
-      --accent-2: #f43f5e;
-      --gold: #f59e0b;
-      --ok: #10b981;
-      --blue: #3b82f6;
-      --border: #2e3345;
-      --radius: 14px;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding-bottom: 84px;
-    }
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      background: rgba(15, 17, 23, 0.94);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
-      padding: 12px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    header h1 {
-      font-size: 16px;
-      margin: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .icon-btn {
-      background: var(--card-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 7px 11px;
-      font-size: 14px;
-      cursor: pointer;
-    }
-    main { max-width: 720px; margin: 0 auto; padding: 16px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-      margin-bottom: 14px;
-    }
-    .card h2 { font-size: 17px; margin: 0 0 10px; }
-    .card h3 { font-size: 14px; margin: 14px 0 6px; color: var(--gold); }
-    label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-    input, select, textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--card-2);
-      color: var(--text);
-      font-size: 15px;
-    }
-    input[type="range"] { padding: 4px 0; accent-color: var(--accent); }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      width: 100%;
-      padding: 12px 16px;
-      border-radius: 12px;
-      border: none;
-      background: var(--accent);
-      color: #fff;
-      font-weight: 700;
-      font-size: 15px;
-      cursor: pointer;
-      margin-top: 10px;
-    }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn.secondary { background: var(--card-2); border: 1px solid var(--border); color: var(--text); }
-    .btn.ok { background: var(--ok); }
-    .btn.blue { background: var(--blue); }
-    .btn.warn { background: #b45309; }
-    .btn.small { padding: 7px 10px; font-size: 12px; width: auto; margin-top: 0; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .row > * { flex: 1; }
-    .seg {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      margin-top: 6px;
-    }
-    .seg button {
-      padding: 10px 6px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--card-2);
-      color: var(--muted);
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-    }
-    .seg button.active {
-      background: rgba(225, 29, 72, 0.2);
-      border-color: var(--accent);
-      color: #fff;
-    }
-    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-    .chip {
-      padding: 5px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--card-2);
-      color: var(--muted);
-      font-size: 12px;
-      cursor: pointer;
-    }
-    .chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .badge {
-      display: inline-block;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      background: var(--card-2);
-      color: var(--gold);
-      border: 1px solid var(--border);
-    }
-    .badge.culprit { background: rgba(225,29,72,0.2); color: #fda4af; border-color: var(--accent); }
-    .badge.innocent { background: rgba(16,185,129,0.2); color: #6ee7b7; border-color: var(--ok); }
-    .badge.public { background: rgba(59,130,246,0.2); color: #93c5fd; border-color: var(--blue); }
-    .badge.mine { background: rgba(245,158,11,0.2); color: #fde68a; border-color: var(--gold); }
-    .badge.live { background: rgba(16,185,129,0.18); color: #6ee7b7; border-color: var(--ok); }
-    .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
-    .pre { white-space: pre-wrap; line-height: 1.65; font-size: 14px; }
-    .hidden { display: none !important; }
-    .scale-box {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      margin-top: 10px;
-      font-size: 13px;
-      color: #fde68a;
-    }
-    .error-box {
-      background: rgba(225, 29, 72, 0.16);
-      border: 1px solid var(--accent);
-      color: #fecdd3;
-      border-radius: 12px;
-      padding: 12px;
-      margin-top: 10px;
-      font-size: 13px;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    nav.bottom-nav {
-      position: fixed;
-      bottom: 0; left: 0; right: 0;
-      background: rgba(15, 17, 23, 0.96);
-      border-top: 1px solid var(--border);
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      z-index: 60;
-    }
-    nav.bottom-nav button {
-      background: transparent; border: none; color: var(--muted);
-      padding: 10px 4px; font-size: 11px; cursor: pointer;
-    }
-    nav.bottom-nav button.active { color: var(--accent-2); font-weight: 700; }
-    nav.bottom-nav button span { display: block; font-size: 18px; margin-bottom: 2px; }
-    .drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 100; }
-    .drawer {
-      position: fixed; top: 0; right: 0; bottom: 0; width: 280px;
-      background: var(--card); border-left: 1px solid var(--border);
-      padding: 20px 16px; z-index: 101; overflow-y: auto;
-    }
-    .timer-box {
-      text-align: center; font-size: 32px; font-weight: 800; letter-spacing: 2px;
-      padding: 12px; background: var(--card-2); border-radius: 12px; margin: 10px 0;
-    }
-    .chat-box {
-      max-height: 240px; overflow-y: auto; background: var(--card-2);
-      border-radius: 12px; padding: 10px; margin: 10px 0;
-    }
-    .msg { margin-bottom: 8px; padding: 8px 10px; border-radius: 10px; background: #1f2937; font-size: 14px; }
-    .msg.mine { background: rgba(225,29,72,0.25); border: 1px solid rgba(225,29,72,0.4); margin-left: 24px; }
-    .msg .meta { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
-    #qrcode { display: flex; justify-content: center; padding: 12px; background: #fff; border-radius: 12px; margin: 10px auto; width: fit-content; }
-    .toast {
-      position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
-      background: #111827; border: 1px solid var(--gold); color: var(--text);
-      padding: 10px 16px; border-radius: 999px; font-size: 13px; z-index: 200;
-      max-width: 90vw; text-align: center;
-    }
-    .sub-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-    .sub-tabs button {
-      flex: 1; padding: 8px 6px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--card-2); color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer;
-    }
-    .sub-tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.72); z-index: 150;
-      display: flex; align-items: center; justify-content: center; padding: 16px;
-    }
-    .modal {
-      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 18px; width: 100%; max-width: 420px; max-height: 85vh; overflow-y: auto;
-    }
-    .action-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    :root{--bg:#0f1117;--card:#1a1d27;--card-2:#242836;--text:#f3f4f6;--muted:#9ca3af;--accent:#e11d48;--accent-2:#f43f5e;--gold:#f59e0b;--ok:#10b981;--blue:#3b82f6;--border:#2e3345;--radius:14px}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI",sans-serif;background:var(--bg);color:var(--text);padding-bottom:84px}
+    header{position:sticky;top:0;z-index:50;background:rgba(15,17,23,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+    header h1{font-size:16px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .icon-btn{background:var(--card-2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:7px 11px;font-size:14px;cursor:pointer}
+    main{max-width:720px;margin:0 auto;padding:16px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+    .card h2{font-size:17px;margin:0 0 10px}.card h3{font-size:14px;margin:14px 0 6px;color:var(--gold)}
+    label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+    input,select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--text);font-size:15px}
+    input[type="range"]{padding:4px 0;accent-color:var(--accent)}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:12px 16px;border-radius:12px;border:none;background:var(--accent);color:#fff;font-weight:700;font-size:15px;cursor:pointer;margin-top:10px}
+    .btn:disabled{opacity:.45;cursor:not-allowed}
+    .btn.secondary{background:var(--card-2);border:1px solid var(--border);color:var(--text)}
+    .btn.ok{background:var(--ok)}.btn.blue{background:var(--blue)}.btn.warn{background:#b45309}
+    .btn.small{padding:7px 10px;font-size:12px;width:auto;margin-top:0}
+    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+    .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+    .seg button{padding:10px 6px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--muted);font-weight:700;font-size:13px;cursor:pointer}
+    .seg button.active{background:rgba(225,29,72,.2);border-color:var(--accent);color:#fff}
+    .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+    .chip{padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--card-2);color:var(--muted);font-size:12px;cursor:pointer}
+    .chip.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+    .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:var(--card-2);color:var(--gold);border:1px solid var(--border)}
+    .badge.culprit{background:rgba(225,29,72,.2);color:#fda4af;border-color:var(--accent)}
+    .badge.innocent{background:rgba(16,185,129,.2);color:#6ee7b7;border-color:var(--ok)}
+    .badge.public{background:rgba(59,130,246,.2);color:#93c5fd;border-color:var(--blue)}
+    .badge.mine{background:rgba(245,158,11,.2);color:#fde68a;border-color:var(--gold)}
+    .badge.live{background:rgba(16,185,129,.18);color:#6ee7b7;border-color:var(--ok)}
+    .muted{color:var(--muted);font-size:13px;line-height:1.5}.pre{white-space:pre-wrap;line-height:1.65;font-size:14px}.hidden{display:none!important}
+    .scale-box{background:var(--card-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:13px;color:#fde68a}
+    .error-box{background:rgba(225,29,72,.16);border:1px solid var(--accent);color:#fecdd3;border-radius:12px;padding:12px;margin-top:10px;font-size:13px;white-space:pre-wrap;word-break:break-word}
+    .ticket-box{background:rgba(245,158,11,.14);border:1px solid var(--gold);border-radius:12px;padding:10px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;font-weight:700}
+    .status-pill{background:rgba(59,130,246,.16);border:1px solid var(--blue);color:#bfdbfe;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:8px}
+    .log-box{background:var(--card-2);border:1px solid var(--border);border-radius:10px;padding:10px;max-height:130px;overflow-y:auto;font-size:12px;color:var(--muted);margin-top:12px}
+    .spoiler-cover{background:var(--card);border:1px dashed var(--gold);border-radius:10px;padding:14px;text-align:center;color:var(--gold);font-size:13px;cursor:pointer;margin-top:8px}
+    nav.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:rgba(15,17,23,.96);border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(5,1fr);z-index:60}
+    nav.bottom-nav button{position:relative;background:transparent;border:none;color:var(--muted);padding:10px 4px;font-size:11px;cursor:pointer}
+    nav.bottom-nav button.active{color:var(--accent-2);font-weight:700}
+    nav.bottom-nav button span.ico{display:block;font-size:18px;margin-bottom:2px}
+    .unread-dot{position:absolute;top:6px;right:18%;background:var(--accent);color:#fff;font-size:10px;font-weight:700;border-radius:999px;min-width:16px;height:16px;line-height:16px;padding:0 4px}
+    .drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100}
+    .drawer{position:fixed;top:0;right:0;bottom:0;width:290px;background:var(--card);border-left:1px solid var(--border);padding:20px 16px;z-index:101;overflow-y:auto}
+    .timer-box{text-align:center;font-size:36px;font-weight:800;letter-spacing:2px;padding:14px;background:var(--card-2);border-radius:12px;margin:10px 0;transition:background .3s}
+    .timer-box.timeup{background:rgba(225,29,72,.35);border:1px solid var(--accent)}
+    .chat-box{max-height:240px;overflow-y:auto;background:var(--card-2);border-radius:12px;padding:10px;margin:10px 0}
+    .msg{margin-bottom:8px;padding:8px 10px;border-radius:10px;background:#1f2937;font-size:14px}
+    .msg.mine{background:rgba(225,29,72,.25);border:1px solid rgba(225,29,72,.4);margin-left:24px}
+    .msg .meta{font-size:11px;color:var(--muted);margin-bottom:2px}
+    #qrcode{display:flex;justify-content:center;padding:12px;background:#fff;border-radius:12px;margin:10px auto;width:fit-content}
+    .toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:#111827;border:1px solid var(--gold);color:var(--text);padding:10px 16px;border-radius:999px;font-size:13px;z-index:200;max-width:90vw;text-align:center}
+    .sub-tabs{display:flex;gap:6px;margin-bottom:10px}
+    .sub-tabs button{flex:1;padding:8px 6px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--muted);font-size:12px;font-weight:700;cursor:pointer}
+    .sub-tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:150;display:flex;align-items:center;justify-content:center;padding:16px}
+    .modal{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:18px;width:100%;max-width:420px;max-height:85vh;overflow-y:auto}
+    .action-bar{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
   </style>
 </head>
 <body>
-
 <header>
   <h1 id="headerTitle">🕵️ GMレス AIマダミス</h1>
-  <div style="display:flex; gap:6px; align-items:center;">
+  <div style="display:flex;gap:6px;align-items:center;">
     <span id="syncBadge" class="badge hidden">接続中</span>
     <button class="icon-btn" onclick="location.reload()" title="更新">🔄</button>
     <button class="icon-btn" onclick="toggleDrawer(true)" title="メニュー">☰</button>
   </div>
 </header>
-
 <div id="toast" class="toast hidden"></div>
-
 <div id="drawerBg" class="drawer-bg hidden" onclick="toggleDrawer(false)"></div>
 <aside id="drawer" class="drawer hidden">
-  <div class="row" style="margin-bottom:12px;">
-    <strong style="font-size:16px;">メニュー</strong>
-    <button class="btn secondary small" onclick="toggleDrawer(false)">閉じる</button>
-  </div>
+  <div class="row" style="margin-bottom:12px;"><strong style="font-size:16px;">メニュー</strong><button class="btn secondary small" onclick="toggleDrawer(false)">閉じる</button></div>
   <button class="btn secondary" onclick="showRulesModal()">📖 ルール説明</button>
   <button class="btn secondary" onclick="goHomeMenu()">🏠 キャラ選択・QR画面へ</button>
   <button class="btn secondary" onclick="rejoinMaster()">👑 マスター再入室</button>
-  <button class="btn secondary" style="color:#fda4af;" onclick="logoutRoom()">🚪 卓を閉じる（ログアウト）</button>
-  <hr style="border-color:var(--border); margin:16px 0;" />
-  <div class="muted">
-    <div>現在の部屋ID: <strong id="drawerRoomId">-</strong></div>
-    <div>役割: <strong id="drawerRole">-</strong></div>
-    <div>同期方式: <strong>Firebase Firestore</strong></div>
+  <div id="masterDrawerTools" class="hidden">
+    <hr style="border-color:var(--border);margin:16px 0;" />
+    <div class="muted" style="font-weight:700;margin-bottom:4px;">👑 マスター救済ツール</div>
+    <button class="btn warn" onclick="masterAddTicketAll()">🎫 全員の調査回数を＋1</button>
+    <button class="btn secondary" onclick="masterUnlockChar()">🔓 キャラ選択ロック解除</button>
+    <button class="btn secondary" onclick="masterResetVotes()">↺ 投票をリセット（決選投票）</button>
+    <button class="btn blue" onclick="saveCurrentScenario()">💾 シナリオをライブラリ保存</button>
+    <button class="btn secondary" style="color:#fda4af;" onclick="deleteCurrentRoomFromCloud()">🗑️ この部屋データを削除</button>
   </div>
+  <hr style="border-color:var(--border);margin:16px 0;" />
+  <button class="btn secondary" style="color:#fda4af;" onclick="logoutRoom()">🚪 卓を閉じる（ログアウト）</button>
+  <div class="muted" style="margin-top:14px;"><div>部屋ID: <strong id="drawerRoomId">-</strong></div><div>役割: <strong id="drawerRole">-</strong></div><div>同期: <strong>Firebase Firestore</strong></div></div>
 </aside>
-
 <div id="tradeModalBg" class="modal-bg hidden" onclick="if(event.target===this)closeTradeModal()">
   <div class="modal">
     <h2 style="margin-top:0;">🤝 カードを渡す / 交換</h2>
     <p class="muted" id="tradeModalCardTitle"></p>
-    <label>相手のプレイヤー</label>
-    <select id="tradeTargetPlayer" onchange="updateTradePartnerCards()"></select>
+    <label>相手のプレイヤー</label><select id="tradeTargetPlayer" onchange="updateTradePartnerCards()"></select>
     <label>方法</label>
-    <select id="tradeMode" onchange="toggleTradeOfferSelect()">
-      <option value="give">一方的に譲渡する（相手の手札へ）</option>
-      <option value="swap">交換を提案する（相手の承諾で入れ替え）</option>
-    </select>
-    <div id="tradeSwapWrap" class="hidden">
-      <label>相手に求めるカード（相手の手札）</label>
-      <select id="tradePartnerCard"></select>
-    </div>
-    <div class="row" style="margin-top:14px;">
-      <button class="btn secondary" onclick="closeTradeModal()">キャンセル</button>
-      <button class="btn ok" onclick="confirmTradeAction()">実行する</button>
-    </div>
+    <select id="tradeMode" onchange="toggleTradeOfferSelect()"><option value="give">一方的に譲渡する（相手の手札へ）</option><option value="swap">交換を提案する（相手の承諾で入れ替え）</option></select>
+    <div id="tradeSwapWrap" class="hidden"><label>相手に求めるカード（相手の手札）</label><select id="tradePartnerCard"></select></div>
+    <div class="row" style="margin-top:14px;"><button class="btn secondary" onclick="closeTradeModal()">キャンセル</button><button class="btn ok" onclick="confirmTradeAction()">実行する</button></div>
   </div>
 </div>
-
 <main>
   <section id="viewHome">
-    <div id="firebaseWarning" class="error-box hidden" style="margin-bottom:14px;">
-      ⚠️ Firebaseの設定（firebaseConfig）が未入力です。コード内の設定値を実際のFirebaseプロジェクトの値に書き換えてから使用してください。
-    </div>
-
+    <div id="firebaseWarning" class="error-box hidden" style="margin-bottom:14px;">⚠️ Firebaseの設定（firebaseConfig）が未入力です。</div>
     <div class="card">
-      <h2>🎭 マスター（部屋作成・オンライン同期）</h2>
-      <p class="muted">添田さん専用。作成された部屋はFirebase Firestoreに保存され、他の人のスマホとリアルタイム同期されます。</p>
+      <h2>🎭 マスター（部屋作成）</h2>
+      <p class="muted">Geminiアプリで作ったJSONを貼り付けてオンライン部屋を作成します。</p>
       <label>マスターパスワード</label>
       <input type="password" id="masterPass" placeholder="マスターパスワード" />
-      <label>テーマ（プロンプト生成用）</label>
-      <input type="text" id="genTheme" placeholder="例: 雪山の洋館、豪華客船、学園祭の裏側" value="雪山の洋館" />
+      <label>テーマ</label>
+      <input type="text" id="genTheme" value="雪山の洋館" placeholder="例: 雪山の洋館、豪華客船、学園祭" />
       <label>プレイ人数</label>
       <select id="genCount" onchange="updateScalePreview()">
-        <option value="3">3人</option>
-        <option value="4" selected>4人</option>
-        <option value="5">5人</option>
-        <option value="6">6人</option>
+        <option value="3">3人</option><option value="4" selected>4人</option><option value="5">5人</option><option value="6">6人</option><option value="7">7人</option><option value="8">8人</option>
       </select>
       <label>難易度</label>
       <div class="seg" id="diffSeg">
@@ -321,13 +139,17 @@
         <button type="button" class="chip" onclick="setPlayTime(120)">120分</button>
       </div>
       <div class="scale-box" id="scalePreview"></div>
-      <button type="button" class="btn blue" onclick="copyScenarioPrompt()">① Gemini用プロンプトをコピー</button>
+      <button type="button" class="btn blue" onclick="copyScenarioPrompt()">① Gemini用プロンプトをコピー（ネタバレ防止付）</button>
       <label>② Geminiが出力したJSONをここに貼り付け</label>
-      <textarea id="importJsonInput" rows="5" placeholder='{ "title": "...", "characters": [...], "evidenceCards": [...] }'></textarea>
+      <textarea id="importJsonInput" rows="4" placeholder='{ "title": "...", "characters": [...], "evidenceCards": [...] }'></textarea>
       <button type="button" class="btn ok" onclick="createRoomFromJson()">🚀 このJSONで部屋を作成する</button>
       <button type="button" class="btn secondary" onclick="createRoomWithSample()">📚 サンプルストーリーですぐ始める（4人用）</button>
     </div>
-
+    <div class="card">
+      <div class="row"><h2 style="margin:0;">📚 保存済みシナリオ</h2><button type="button" class="btn secondary small" onclick="loadSavedScenarios()">🔄 更新</button></div>
+      <p class="muted">気に入ったシナリオを保存しておき、後日ワンタップで新しい部屋を作れます。</p>
+      <div id="savedScenarioList" class="muted">読み込み中…</div>
+    </div>
     <div class="card">
       <h2>👥 プレイヤー入室</h2>
       <label>部屋ID（QRコード・URLから自動入力）</label>
@@ -335,37 +157,21 @@
       <button class="btn ok" onclick="joinRoomByInput()">入室する</button>
     </div>
   </section>
-
   <section id="viewLobby" class="hidden">
     <div class="card">
-      <div class="row">
-        <h2 id="lobbyTitle" style="margin:0;">タイトル</h2>
-        <span class="badge" id="lobbyRoomBadge">RM-XXXX</span>
+      <div class="row"><h2 id="lobbyTitle" style="margin:0;">タイトル</h2><span class="badge" id="lobbyRoomBadge">RM-XXXX</span></div>
+      <p id="lobbyCatch" class="muted"></p><div class="muted" id="lobbyMeta"></div>
+      <div id="shareArea"><h3>招待URL / QRコード</h3><div id="qrcode"></div>
+        <div class="row"><input type="text" id="shareUrlInput" readonly /><button class="btn secondary small" onclick="copyShareUrl()">コピー</button></div>
       </div>
-      <p id="lobbyCatch" class="muted"></p>
-      <div class="muted" id="lobbyMeta"></div>
-      <div id="shareArea">
-        <h3>招待URL / QRコード（他のスマホから入室OK）</h3>
-        <div id="qrcode"></div>
-        <div class="row">
-          <input type="text" id="shareUrlInput" readonly />
-          <button class="btn secondary small" onclick="copyShareUrl()">コピー</button>
-        </div>
-      </div>
+      <button type="button" class="btn blue" id="btnSaveScenarioLobby" onclick="saveCurrentScenario()">💾 このシナリオをライブラリに保存</button>
     </div>
-    <div class="card">
-      <h2>あなたのキャラクターを選んでください</h2>
-      <div id="charSelectList"></div>
-    </div>
+    <div class="card"><h2>あなたのキャラクターを選んでください</h2><div id="charSelectList"></div></div>
   </section>
-
   <section id="viewGame" class="hidden">
     <div id="tabFlow">
       <div class="card">
-        <div class="row">
-          <h2 id="gameTitle" style="margin:0;">タイトル</h2>
-          <span class="badge" id="phaseBadge">Phase 1</span>
-        </div>
+        <div class="row"><h2 id="gameTitle" style="margin:0;">タイトル</h2><span class="badge" id="phaseBadge">Phase 1</span></div>
         <p class="muted" id="gameCatch"></p>
         <div class="timer-box" id="timerDisplay">05:00</div>
         <div class="row">
@@ -373,97 +179,79 @@
           <button class="btn secondary small" onclick="timerPause()">⏸ 一時停止</button>
           <button class="btn secondary small" onclick="timerReset()">↺ リセット</button>
         </div>
-        <h3>現在のフェーズ案内（読み上げテキスト）</h3>
-        <div id="phaseGuide" class="pre"></div>
-        <div class="row" style="margin-top:12px;">
-          <button class="btn secondary small" onclick="prevPhase()">◀ 前のフェーズ</button>
-          <button class="btn small" onclick="nextPhase()">次のフェーズ ▶</button>
-        </div>
+        <h3>現在のフェーズ案内（読み上げテキスト）</h3><div id="phaseGuide" class="pre"></div>
+        <div class="row" style="margin-top:12px;"><button class="btn secondary small" onclick="prevPhase()">◀ 前のフェーズ</button><button class="btn small" onclick="nextPhase()">次のフェーズ ▶</button></div>
       </div>
-      <div class="card">
-        <h2>共通導入ストーリー</h2>
-        <div id="gameIntro" class="pre"></div>
-      </div>
+      <div class="card"><h2>共通導入ストーリー</h2><div id="gameIntro" class="pre"></div></div>
     </div>
-
     <div id="tabHO" class="hidden">
       <div class="card">
-        <div class="row">
-          <h2 id="hoName" style="margin:0;">キャラ名</h2>
-          <span id="hoRoleBadge" class="badge">立場</span>
-        </div>
+        <div class="row"><h2 id="hoName" style="margin:0;">キャラ名</h2><span id="hoRoleBadge" class="badge">立場</span></div>
         <p id="hoProfile" class="muted"></p>
-        <h3>🔒 あなたの秘密の背景・行動記録</h3>
-        <div id="hoSecret" class="pre"></div>
-        <h3>🎯 勝利条件・サブミッション</h3>
-        <div id="hoMission" class="pre"></div>
-        <h3>📄 初期所持情報</h3>
-        <div id="hoInitial" class="pre"></div>
+        <h3>🔒 あなたの秘密の背景・行動記録</h3><div id="hoSecret" class="pre"></div>
+        <h3>🎯 勝利条件・サブミッション</h3><div id="hoMission" class="pre"></div>
+        <h3>📄 初期所持情報</h3><div id="hoInitial" class="pre"></div>
+      </div>
+      <div class="card">
+        <div class="row"><h2 style="margin:0;">📝 個人メモ（自分専用）</h2><span class="badge">自動保存</span></div>
+        <p class="muted">この端末だけに保存され、他のプレイヤーには見えません。</p>
+        <textarea id="personalMemo" rows="5" placeholder="アリバイや怪しい発言をメモ…" oninput="savePersonalMemo()"></textarea>
       </div>
     </div>
-
     <div id="tabEvidence" class="hidden">
       <div class="card">
         <h2>🔍 調査・証拠カード</h2>
+        <div class="ticket-box"><span>🎫 あなたの残り調査回数</span><span id="ticketCountLabel" style="color:var(--gold);font-size:18px;">0 / 0</span></div>
         <div class="sub-tabs">
           <button id="evTabField" class="active" onclick="switchEvTab('field')">山札・場</button>
           <button id="evTabMine" onclick="switchEvTab('mine')">自分の手札 (<span id="myCardCount">0</span>)</button>
           <button id="evTabPublic" onclick="switchEvTab('public')">全体公開 (<span id="pubCardCount">0</span>)</button>
         </div>
-        <div id="incomingTradesArea"></div>
-        <div id="evidenceList"></div>
+        <div id="incomingTradesArea"></div><div id="evidenceList"></div>
+        <h3>📜 公開・調査ログ</h3><div id="evidenceLogs" class="log-box">まだログはありません</div>
       </div>
     </div>
-
     <div id="tabChat" class="hidden">
       <div class="card">
-        <h2>💬 密談（ハングアウト）</h2>
-        <label>相手を選択</label>
-        <select id="chatTarget" onchange="renderChat()"></select>
+        <h2>🗣️ 対面密談ステータス</h2>
+        <p class="muted">口頭で密談するときはここから宣言すると、全員に状況が伝わります。</p>
+        <div id="inPersonList"></div>
+        <div class="row" style="margin-top:8px;"><select id="inPersonTarget"></select><button id="btnInPerson" class="btn blue small" onclick="toggleInPersonTalk()">対面密談を開始</button></div>
+      </div>
+      <div class="card">
+        <h2>💬 密談チャット</h2>
+        <label>相手を選択</label><select id="chatTarget" onchange="onChatTargetChange()"></select>
         <div class="chat-box" id="chatBox"></div>
-        <div class="row">
-          <input type="text" id="chatInput" placeholder="メッセージを入力…" onkeydown="if(event.key==='Enter')sendChat()" />
-          <button class="btn small" onclick="sendChat()">送信</button>
-        </div>
+        <div class="row"><input type="text" id="chatInput" placeholder="メッセージを入力…" onkeydown="if(event.key==='Enter')sendChat()" /><button class="btn small" onclick="sendChat()">送信</button></div>
       </div>
     </div>
-
     <div id="tabVote" class="hidden">
       <div class="card">
-        <h2>⚖️ 投票・犯人指名</h2>
-        <label>あなたが犯人だと思う人物</label>
-        <select id="voteSelect"></select>
+        <div class="row"><h2 style="margin:0;">⚖️ 投票・犯人指名</h2><button class="btn secondary small hidden" id="btnOpenVotes" onclick="masterOpenVotes()">結果を一斉オープン</button></div>
+        <label>あなたが犯人だと思う人物</label><select id="voteSelect"></select>
         <button class="btn" onclick="submitVote()">投票を確定する</button>
         <div id="voteResultArea" style="margin-top:12px;"></div>
       </div>
       <div class="card" id="truthCard">
-        <div class="row">
-          <h2 style="margin:0;">📖 真相解説・エンディング</h2>
-          <button class="btn secondary small" id="btnRevealTruth" onclick="revealTruth()">一斉解禁</button>
-        </div>
+        <div class="row"><h2 style="margin:0;">📖 真相解説・エンディング</h2><button class="btn secondary small" id="btnRevealTruth" onclick="revealTruth()">一斉解禁</button></div>
         <div id="truthContent" class="hidden">
-          <h3>事件の全貌</h3>
-          <div id="truthSummary" class="pre"></div>
-          <h3>犯人を特定する論理的決定打</h3>
-          <div id="truthLogic" class="pre"></div>
-          <h3>結末：犯人逮捕ルート</h3>
-          <div id="truthArrested" class="pre"></div>
-          <h3>結末：犯人逃亡ルート</h3>
-          <div id="truthEscaped" class="pre"></div>
+          <h3>事件の全貌</h3><div id="truthSummary" class="pre"></div>
+          <h3>犯人を特定する論理的決定打</h3><div id="truthLogic" class="pre"></div>
+          <h3>結末：犯人逮捕ルート</h3><div id="truthArrested" class="pre"></div>
+          <h3>結末：犯人逃亡ルート</h3><div id="truthEscaped" class="pre"></div>
         </div>
+        <button type="button" class="btn blue" style="margin-top:14px;" onclick="saveCurrentScenario()">💾 このシナリオをライブラリに保存</button>
       </div>
     </div>
   </section>
 </main>
-
 <nav class="bottom-nav hidden" id="bottomNav">
-  <button onclick="switchTab('Flow')" id="navFlow" class="active"><span>🕒</span>進行</button>
-  <button onclick="switchTab('HO')" id="navHO"><span>📜</span>自分のHO</button>
-  <button onclick="switchTab('Evidence')" id="navEvidence"><span>🔍</span>証拠</button>
-  <button onclick="switchTab('Chat')" id="navChat"><span>💬</span>密談</button>
-  <button onclick="switchTab('Vote')" id="navVote"><span>⚖️</span>投票</button>
+  <button onclick="switchTab('Flow')" id="navFlow" class="active"><span class="ico">🕒</span>進行</button>
+  <button onclick="switchTab('HO')" id="navHO"><span class="ico">📜</span>自分のHO</button>
+  <button onclick="switchTab('Evidence')" id="navEvidence"><span class="ico">🔍</span>証拠</button>
+  <button onclick="switchTab('Chat')" id="navChat"><span class="ico">💬</span>密談<span id="chatUnreadBadge" class="unread-dot hidden">0</span></button>
+  <button onclick="switchTab('Vote')" id="navVote"><span class="ico">⚖️</span>投票</button>
 </nav>
-
 <script>
 const firebaseConfig = {
   apiKey: "AIzaSyCvBKFwYfP-xG_HO3pT3xBvFfqswfu2qiM",
@@ -473,16 +261,22 @@ const firebaseConfig = {
   messagingSenderId: "1032003567250",
   appId: "1:1032003567250:web:52d6344fafe82756fcb04b"
 };
-
 const MASTER_PASSWORD = "soeta";
 const COLLECTION_NAME = "madamys_rooms";
-
+const SAVED_COLLECTION = "madamys_saved_scenarios";
 let db = null;
 let unsubscribeRoom = null;
 let isFirebaseReady = false;
-
+let localTimerTick = null;
+let lastAlertedTimerEnd = null;
+let openCardIds = new Set();
+let deviceId = localStorage.getItem("madamys_device_id");
+if (!deviceId) {
+  deviceId = "dev_" + Math.random().toString(36).slice(2) + "_" + Date.now();
+  localStorage.setItem("madamys_device_id", deviceId);
+}
 try {
-  if (firebaseConfig.apiKey) {
+  if (firebaseConfig.apiKey && firebaseConfig.apiKey.length > 10) {
     firebase.initializeApp(firebaseConfig);
     db = firebase.firestore();
     isFirebaseReady = true;
@@ -493,12 +287,11 @@ try {
   console.error("Firebase init error:", e);
   document.getElementById("firebaseWarning").classList.remove("hidden");
 }
-
 let selectedDiff = "ふつう";
 let selectedMinutes = 60;
 let activeEvTab = "field";
 let tradeTargetCardId = null;
-
+let activeMainTab = "Flow";
 const SAMPLE_SCENARIO = {
   title: "雪山の洋館・時計台の遺言",
   difficulty: "ふつう",
@@ -508,35 +301,27 @@ const SAMPLE_SCENARIO = {
   phases: [
     { name: "Phase 1: 導入・HO読み込み", minutes: 5, guide: "まずは全員、『自分のHO』タブを開いて秘密の背景とミッションを黙読してください。" },
     { name: "Phase 2: 自己紹介・初期議論", minutes: 10, guide: "公開プロフィールの範囲で自己紹介をし、21時〜22時のアリバイを共有してください。" },
-    { name: "Phase 3: 調査・密談", minutes: 20, guide: "『証拠』タブからカードを引いて自分の手札に入れ、必要に応じて『全体公開』『場に戻す』『交換・譲渡』を使ってください。" },
+    { name: "Phase 3: 調査・密談", minutes: 20, guide: "『証拠』タブからチケットを使ってカードを引き、『密談』タブのチャットまたは対面密談で情報を交換してください。" },
     { name: "Phase 4: 最終議論", minutes: 15, guide: "集めた証拠と証言を突き合わせ、犯人だと思われる人物とその根拠を議論してください。" },
-    { name: "Phase 5: 投票・真相解説", minutes: 10, guide: "『投票』タブから犯人を指名し、全員投票後に真相解説を一斉解禁します。" }
+    { name: "Phase 5: 投票・真相解説", minutes: 10, guide: "『投票』タブから犯人を指名し、全員投票後に結果オープンと真相解説を解禁します。" }
   ],
   characters: [
-    {
-      id: "c1", name: "黒川 蓮（れん）", profile: "28歳・男性・当主の甥。自由奔放な事業家。", role: "犯人",
+    { id: "c1", name: "黒川 蓮（れん）", profile: "28歳・男性・当主の甥。自由奔放な事業家。", role: "犯人",
       secret: "21:30頃、書斎の裏窓から忍び込み、当主の紅茶に小瓶の毒薬を混入させた。理由は借金の肩代わりを断られた上に遺産を全額寄付すると聞かされたからだ。21:40に窓から出た際、袖口に紅茶のシミがついたため廊下のトイレで洗った。",
       mission: "【メイン】投票で指名されず逃げ切ること。\n【サブ】自分の『袖口のシミ』を隠し通すこと。",
-      initialInfo: "・21:20頃、秘書の高橋が書斎から苛立った様子で出てくるのを見た。"
-    },
-    {
-      id: "c2", name: "高橋 美咲（みさき）", profile: "34歳・女性・当主の秘書。冷静沈着で几帳面。", role: "無実",
+      initialInfo: "・21:20頃、秘書の高橋が書斎から苛立った様子で出てくるのを見た。" },
+    { id: "c2", name: "高橋 美咲（みさき）", profile: "34歳・女性・当主の秘書。冷静沈着で几帳面。", role: "無実",
       secret: "実は先月、会社の経費を300万円使い込んでおり、21:15〜21:20に書斎で問い詰められてクビを言い渡された。疑われるのを恐れている。",
       mission: "【メイン】真犯人を突き止めて投票で的中させること。\n【サブ】経費の使い込みを隠し通すこと。",
-      initialInfo: "・21:20に書斎を出たとき、当主はまだ元気で、紅茶には口をつけていなかった。"
-    },
-    {
-      id: "c3", name: "佐藤 健太（けんた）", profile: "42歳・男性・屋敷の管理人。無口だが仕事熱心。", role: "無実",
+      initialInfo: "・21:20に書斎を出たとき、当主はまだ元気で、紅茶には口をつけていなかった。" },
+    { id: "c3", name: "佐藤 健太（けんた）", profile: "42歳・男性・屋敷の管理人。無口だが仕事熱心。", role: "無実",
       secret: "21:35頃、書斎の『外側の窓』の下に新しい足跡が1つあるのを見た。さらに裏口のゴミ箱で『空の薬の小瓶』を拾い、怖くなって隠している。",
       mission: "【メイン】真犯人を突き止めて投票で的中させること。\n【サブ】裏口の小瓶の持ち主を特定すること。",
-      initialInfo: "・蓮の靴は今日、雪道用の黒いブーツ（27cm前後）だった。"
-    },
-    {
-      id: "c4", name: "白石 彩（あや）", profile: "30歳・女性・主治医。穏やかで観察眼が鋭い。", role: "無実",
+      initialInfo: "・蓮の靴は今日、雪道用の黒いブーツ（27cm前後）だった。" },
+    { id: "c4", name: "白石 彩（あや）", profile: "30歳・女性・主治医。穏やかで観察眼が鋭い。", role: "無実",
       secret: "当主の余命があと半年だと秘密にされていた。21:40頃、1階のトイレから急いで出てくる蓮とすれ違い、袖口が濡れて紅茶の匂いがするのに気づいた。",
       mission: "【メイン】真犯人を突き止めて投票で的中させること。\n【サブ】当主の余命の秘密を守ること。",
-      initialInfo: "・検出された毒薬は、屋敷の薬品庫にはない特殊な液体毒だった。"
-    }
+      initialInfo: "・検出された毒薬は、屋敷の薬品庫にはない特殊な液体毒だった。" }
   ],
   evidenceCards: [
     { id: "e1", category: "死体・現場", area: "書斎", title: "止まった懐中時計", text: "床に落ちていた当主の懐中時計。ガラスが割れ、針は『21:32』で止まっている。" },
@@ -544,7 +329,11 @@ const SAMPLE_SCENARIO = {
     { id: "e3", category: "場・エリア", area: "書斎の窓", title: "雪の上の足跡", text: "外側の窓の下に新しいブーツの足跡。サイズは27cm前後。" },
     { id: "e4", category: "場・エリア", area: "1階トイレ", title: "濡れたタオル", text: "洗面台に丸められたタオル。薄い茶色いシミがあり、微かに紅茶の香りがする。" },
     { id: "e5", category: "アイテム", area: "裏口", title: "空のガラス小瓶", text: "ラベルは剥がされているが、蓋の隙間に赤い液体がわずかに残っている。" },
-    { id: "e6", category: "人物・所持品", area: "黒川蓮の荷物", title: "ボストンバッグの中身", text: "隙間から、当主の署名が書かれた『遺言書の原本』の端が見えている。" }
+    { id: "e6", category: "人物・所持品", area: "黒川蓮の荷物", title: "ボストンバッグの中身", text: "隙間から、当主の署名が書かれた『遺言書の原本』の端が見えている。" },
+    { id: "e7", category: "場・エリア", area: "玄関", title: "濡れた黒いブーツ", text: "玄関の隅に置かれた27cmの黒いブーツ。靴底に新しい雪が残っている。" },
+    { id: "e8", category: "人物・所持品", area: "書斎の机", title: "破られた経理メモ", text: "秘書の高橋の経費使い込みに関するメモが破り捨てられていた。" },
+    { id: "e9", category: "アイテム", area: "薬品庫", title: "施錠された薬品庫", text: "屋敷の薬品庫の鍵はかかったままで、毒薬の持ち出し記録はなかった。" },
+    { id: "e10", category: "場・エリア", area: "廊下", title: "廊下の見取り図", text: "書斎の裏窓から回り込むと、1階トイレのすぐ横に出る構造になっている。" }
   ],
   truth: {
     summary: "犯人は甥の『黒川 蓮』。21:15〜21:20に高橋が口論して退室した後、21:30頃に裏窓から侵入して紅茶に毒を入れた。21:32に当主が倒れて懐中時計が割れた。蓮は遺言書を奪い、トイレで袖口のシミを洗った。",
@@ -553,30 +342,26 @@ const SAMPLE_SCENARIO = {
     endingEscaped: "議論の末、疑いは別の人物へ向けられた。蓮は小さく息を吐き、ポケットの鍵を握りしめた。"
   }
 };
-
 let state = {
-  roomId: null,
-  role: null,
-  myCharId: null,
-  scenario: null,
-  phaseIndex: 0,
-  timerSec: 300,
-  timerRunning: false,
-  timerInterval: null,
-  cardLocations: {},
-  tradeOffers: [],
-  chats: [],
-  votes: {},
-  truthRevealed: false
+  roomId: null, role: null, myCharId: null, scenario: null, phaseIndex: 0,
+  timerEndsAt: null, timerPausedSec: 300, cardLocations: {}, participants: {},
+  ticketsMax: 2, ticketsUsed: {}, tradeOffers: [], chats: [], inPersonPairs: [],
+  logs: [], votes: {}, votesRevealed: false, truthRevealed: false
 };
-
 function toast(msg) {
   const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.classList.remove("hidden");
+  el.textContent = msg; el.classList.remove("hidden");
   setTimeout(() => el.classList.add("hidden"), 3000);
 }
-
+function getScaleSpecs(minutes, playerCount) {
+  let tickets = 2, label = "短編", hoLen = "300〜450文字", secretChat = "あり（1回）", phaseCount = 5;
+  if (minutes <= 20) { tickets = 1; label = "超短編"; hoLen = "150〜250文字"; secretChat = "なし（全体議論中心）"; phaseCount = 3; }
+  else if (minutes <= 45) { tickets = 2; label = "短編"; hoLen = "300〜450文字"; secretChat = "あり（1回）"; phaseCount = 5; }
+  else if (minutes <= 90) { tickets = 3; label = "中編・標準"; hoLen = "500〜800文字"; secretChat = "あり（たっぷり）"; phaseCount = 5; }
+  else { tickets = 4; label = "長編・本格"; hoLen = "800〜1,200文字"; secretChat = "あり（複数回）"; phaseCount = 6; }
+  const cards = (playerCount * tickets) + 2;
+  return { label, tickets, cards, hoLen, secretChat, phaseCount };
+}
 function setDiff(val) {
   selectedDiff = val;
   document.querySelectorAll("#diffSeg button").forEach(b => b.classList.toggle("active", b.dataset.val === val));
@@ -585,32 +370,20 @@ function setDiff(val) {
 function onTimeSlider(val) {
   selectedMinutes = Number(val);
   document.getElementById("playTimeLabel").textContent = `${selectedMinutes}分`;
-  document.querySelectorAll("#timeChips .chip").forEach(c => {
-    c.classList.toggle("active", c.textContent === `${selectedMinutes}分`);
-  });
+  document.querySelectorAll("#timeChips .chip").forEach(c => c.classList.toggle("active", c.textContent === `${selectedMinutes}分`));
   updateScalePreview();
 }
-function setPlayTime(val) {
-  document.getElementById("genMinutes").value = val;
-  onTimeSlider(val);
-}
-function getScaleSpecs(minutes, playerCount) {
-  if (minutes <= 20) return { label: "超短編", cards: Math.max(4, Math.round(playerCount * 1.5)), hoLen: "150〜250文字", secretChat: "なし（全体議論中心）", phaseCount: 3 };
-  if (minutes <= 45) return { label: "短編", cards: playerCount * 2, hoLen: "300〜450文字", secretChat: "あり（1回）", phaseCount: 5 };
-  if (minutes <= 90) return { label: "中編・標準", cards: playerCount * 3, hoLen: "500〜800文字", secretChat: "あり（たっぷり）", phaseCount: 5 };
-  return { label: "長編・本格", cards: playerCount * 4, hoLen: "800〜1,200文字", secretChat: "あり（複数回）", phaseCount: 6 };
-}
+function setPlayTime(val) { document.getElementById("genMinutes").value = val; onTimeSlider(val); }
 function updateScalePreview() {
   const count = Number(document.getElementById("genCount").value) || 4;
   const spec = getScaleSpecs(selectedMinutes, count);
   document.getElementById("scalePreview").innerHTML =
     `<strong>${selectedMinutes}分（${spec.label}）・${selectedDiff}・${count}人</strong><br>` +
-    `目安：証拠カード <strong>約${spec.cards}枚</strong> ／ HO文字量 <strong>${spec.hoLen}</strong> ／ 密談：${spec.secretChat}`;
+    `1人あたり調査回数：<strong>${spec.tickets}回</strong>（合計${count * spec.tickets}回） ／ ` +
+    `証拠カード：<strong>${spec.cards}枚（余り2枚）</strong><br>` +
+    `HO文字量：${spec.hoLen} ／ 密談：${spec.secretChat}`;
 }
-
-function generateRoomId() {
-  return "RM-" + Math.floor(1000 + Math.random() * 9000);
-}
+function generateRoomId() { return "RM-" + Math.floor(1000 + Math.random() * 9000); }
 function initCardLocations(scenario) {
   const map = {};
   (scenario.evidenceCards || []).forEach(c => { map[c.id] = "field"; });
@@ -619,134 +392,138 @@ function initCardLocations(scenario) {
 function extractJsonObject(rawText) {
   let text = String(rawText || "").trim();
   text = text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/i, "").trim();
-  const first = text.indexOf("{");
-  const last = text.lastIndexOf("}");
+  const first = text.indexOf("{"), last = text.lastIndexOf("}");
   if (first !== -1 && last !== -1 && last > first) text = text.slice(first, last + 1);
   return JSON.parse(text);
 }
-
+function sanitizeAndValidateScenario(parsed) {
+  if (!parsed || !parsed.title || !Array.isArray(parsed.characters) || !Array.isArray(parsed.evidenceCards)) {
+    throw new Error("必要な項目（title / characters / evidenceCards）が足りません");
+  }
+  const seenChar = new Set();
+  parsed.characters = parsed.characters.map((c, idx) => {
+    let id = c.id || `c${idx + 1}`;
+    while (seenChar.has(id)) id += "_x";
+    seenChar.add(id);
+    return { ...c, id };
+  });
+  const seenEv = new Set();
+  parsed.evidenceCards = parsed.evidenceCards.map((e, idx) => {
+    let id = e.id || `e${idx + 1}`;
+    while (seenEv.has(id)) id += "_x";
+    seenEv.add(id);
+    return { ...e, id, category: e.category || "アイテム", area: e.area || "現場" };
+  });
+  if (!Array.isArray(parsed.phases) || parsed.phases.length === 0) parsed.phases = SAMPLE_SCENARIO.phases;
+  if (!parsed.truth) parsed.truth = { summary: "", decisiveLogic: "", endingArrested: "", endingEscaped: "" };
+  return parsed;
+}
 function saveSessionLocal() {
   if (!state.roomId) return;
-  localStorage.setItem("madamys_session", JSON.stringify({
-    roomId: state.roomId,
-    role: state.role,
-    myCharId: state.myCharId
-  }));
+  localStorage.setItem("madamys_session", JSON.stringify({ roomId: state.roomId, role: state.role, myCharId: state.myCharId }));
 }
-
 async function saveRoomToCloud(patch) {
   if (!isFirebaseReady || !state.roomId) return;
-  try {
-    await db.collection(COLLECTION_NAME).doc(state.roomId).set(patch, { merge: true });
-  } catch (err) {
-    toast("同期エラー: " + err.message);
+  try { await db.collection(COLLECTION_NAME).doc(state.roomId).update(patch); }
+  catch (err) {
+    try { await db.collection(COLLECTION_NAME).doc(state.roomId).set(patch, { merge: true }); }
+    catch (e2) { toast("同期エラー: " + e2.message); }
   }
 }
-
 function subscribeRoom(roomId) {
   if (unsubscribeRoom) unsubscribeRoom();
   const badge = document.getElementById("syncBadge");
-  badge.classList.remove("hidden", "live");
-  badge.textContent = "同期中…";
-
+  badge.classList.remove("hidden", "live"); badge.textContent = "同期中…";
   unsubscribeRoom = db.collection(COLLECTION_NAME).doc(roomId).onSnapshot((doc) => {
-    if (!doc.exists) {
-      toast("部屋が見つかりません（IDを確認してください）");
-      badge.textContent = "未検出";
-      return;
-    }
+    if (!doc.exists) { toast("部屋が見つかりません"); badge.textContent = "未検出"; return; }
     const data = doc.data();
     const prevPhase = state.phaseIndex;
     state.scenario = data.scenario;
     state.phaseIndex = data.phaseIndex ?? 0;
+    state.timerEndsAt = data.timerEndsAt ?? null;
+    state.timerPausedSec = data.timerPausedSec ?? ((data.scenario?.phases?.[0]?.minutes || 5) * 60);
     state.cardLocations = data.cardLocations || {};
+    state.participants = data.participants || {};
+    state.ticketsMax = data.ticketsMax ?? 2;
+    state.ticketsUsed = data.ticketsUsed || {};
     state.tradeOffers = data.tradeOffers || [];
     state.chats = data.chats || [];
+    state.inPersonPairs = data.inPersonPairs || [];
+    state.logs = data.logs || [];
     state.votes = data.votes || {};
+    state.votesRevealed = !!data.votesRevealed;
     state.truthRevealed = !!data.truthRevealed;
-
-    badge.textContent = "● 同期中";
-    badge.classList.add("live");
-
+    badge.textContent = "● 同期中"; badge.classList.add("live");
+    if (!document.getElementById("viewLobby").classList.contains("hidden")) renderCharSelectList();
     if (!document.getElementById("viewGame").classList.contains("hidden")) {
       if (prevPhase !== state.phaseIndex) renderPhase();
-      renderEvidence();
-      renderChat();
-      renderVoteResults();
-      renderTruth();
+      renderEvidence(); renderInPersonList(); renderChat(); updateUnreadBadge(); renderVoteResults(); renderTruth();
     }
-  }, (err) => {
-    badge.textContent = "オフライン";
-    toast("リアルタイム同期エラー: " + err.message);
-  });
+  }, (err) => { badge.textContent = "オフライン"; toast("リアルタイム同期エラー: " + err.message); });
 }
-
+function startLocalTimerLoop() {
+  if (localTimerTick) clearInterval(localTimerTick);
+  localTimerTick = setInterval(() => {
+    if (!state.roomId || document.getElementById("viewGame").classList.contains("hidden")) return;
+    let sec = state.timerPausedSec ?? 0;
+    if (state.timerEndsAt) {
+      sec = Math.max(0, Math.ceil((state.timerEndsAt - Date.now()) / 1000));
+      if (sec === 0 && lastAlertedTimerEnd !== state.timerEndsAt) {
+        lastAlertedTimerEnd = state.timerEndsAt;
+        toast("⏰ タイマー終了！");
+        if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      }
+    }
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    const box = document.getElementById("timerDisplay");
+    if (box) { box.textContent = `${m}:${s}`; box.classList.toggle("timeup", sec === 0 && !!state.timerEndsAt); }
+  }, 500);
+}
 window.addEventListener("DOMContentLoaded", async () => {
-  updateScalePreview();
+  updateScalePreview(); startLocalTimerLoop();
+  if (isFirebaseReady) loadSavedScenarios();
   const params = new URLSearchParams(location.search);
   const urlRoom = params.get("room");
   if (urlRoom) {
     const cleanId = urlRoom.trim().toUpperCase();
     document.getElementById("joinRoomId").value = cleanId;
-    if (isFirebaseReady) {
-      await joinRoomById(cleanId, false);
-      return;
-    }
+    if (isFirebaseReady) { await joinRoomById(cleanId, false); return; }
   }
-
   const sessionRaw = localStorage.getItem("madamys_session");
   if (sessionRaw && isFirebaseReady) {
     const sess = JSON.parse(sessionRaw);
     if (sess.roomId) {
-      state.roomId = sess.roomId;
-      state.role = sess.role || "player";
-      state.myCharId = sess.myCharId || null;
+      state.roomId = sess.roomId; state.role = sess.role || "player"; state.myCharId = sess.myCharId || null;
       const snap = await db.collection(COLLECTION_NAME).doc(state.roomId).get();
       if (snap.exists) {
-        const data = snap.data();
-        Object.assign(state, {
-          scenario: data.scenario,
-          phaseIndex: data.phaseIndex ?? 0,
-          cardLocations: data.cardLocations || {},
-          tradeOffers: data.tradeOffers || [],
-          chats: data.chats || [],
-          votes: data.votes || {},
-          truthRevealed: !!data.truthRevealed
-        });
+        Object.assign(state, snap.data());
         subscribeRoom(state.roomId);
-        if (state.myCharId) enterGame();
-        else enterLobby();
+        if (state.myCharId) enterGame(); else enterLobby();
       }
     }
   }
 });
-
 function verifyMasterPass() {
-  if (document.getElementById("masterPass").value.trim() !== MASTER_PASSWORD) {
-    toast("マスターパスワードが違います");
-    return false;
-  }
+  if (document.getElementById("masterPass").value.trim() !== MASTER_PASSWORD) { toast("マスターパスワードが違います"); return false; }
   return true;
 }
-
 function copyScenarioPrompt() {
   const theme = document.getElementById("genTheme").value.trim() || "雪山の洋館";
   const count = Number(document.getElementById("genCount").value) || 4;
   const spec = getScaleSpecs(selectedMinutes, count);
-
   const diffRule = selectedDiff === "やさしい"
     ? "1ステップの単純な矛盾で犯人を特定できるようにし、無実の人の秘密は軽めにする。"
     : selectedDiff === "むずかしい"
     ? "多層的なトリック・時系列のズレ・ミスリードを入れ、無実の全員に強い動機と秘密を持たせる。"
     : "2ステップ以上の証言・証拠の組み合わせで矛盾が崩れるバランスにする。";
-
-  const prompt = `
+  const promptText = `
 あなたは複数人用マーダーミステリー（GMレス形式）のシナリオライターです。
 以下の条件で、スマホ画面だけで遊びきれる完全なシナリオを **JSON形式のみ** で出力してください。
 
 【ネタバレ防止の最重要ルール（厳守）】
 - 私はこのシナリオをプレイヤーとして遊ぶため、中身（犯人やトリック）を見たくありません。
-- そのため、**JSONの最初と最後に必ず大きな空白（改行を30行以上、または全角スペースのみの行を30行以上）を入れてください**。
+- **JSONの最初と最後に必ず大きな空白（改行を30行以上、または全角スペースのみの行を30行以上）を入れてください**。
 - 画面に表示されたときにスクロールしないと中身が見えないようにしてください。
 - 前置きの解説やあらすじ、ネタバレになる挨拶文は一切書かないでください。
 - 最後の空白の後に「✅ 作成完了（そのままコピーしてアプリに貼り付けてください）」とだけ1行書いてください。
@@ -756,7 +533,9 @@ function copyScenarioPrompt() {
 - 人数: ${count}人（犯人1人、無実${count - 1}人）
 - 難易度: ${selectedDiff}（${diffRule}）
 - プレイ時間: 合計${selectedMinutes}分（phasesのminutesの合計が概ね${selectedMinutes}分になるよう配分）
-- ボリューム: 各キャラのsecretは${spec.hoLen}程度。evidenceCardsは${spec.cards}枚。
+- 1人あたりの調査回数目安: ${spec.tickets}回（合計${count * spec.tickets}回）
+- 証拠カード総数: ちょうど${spec.cards}枚（余りが出る設計。決定打となる情報は複数ルートから辿れるようにすること）
+- ボリューム: 各キャラのsecretは${spec.hoLen}程度。
 
 【ルール】
 - 視覚パズル（暗号表・地図の配置）は禁止。すべてテキストの論理で解けること。
@@ -767,6 +546,7 @@ function copyScenarioPrompt() {
   "title": "作品タイトル",
   "difficulty": "${selectedDiff}",
   "playMinutes": ${selectedMinutes},
+  "ticketsPerPlayer": ${spec.tickets},
   "catchphrase": "30文字以内のキャッチコピー（ネタバレなし）",
   "intro": "全員に表示する共通導入",
   "phases": [
@@ -794,218 +574,244 @@ function copyScenarioPrompt() {
   }
 }
 `.trim();
-
-  navigator.clipboard?.writeText(prompt).then(() => {
+  navigator.clipboard?.writeText(promptText).then(() => {
     toast("ネタバレ防止付きプロンプトをコピーしました！");
   }).catch(() => {
-    prompt("以下をコピーしてGeminiに貼り付けてください", prompt);
+    prompt("以下をコピーしてGeminiに貼り付けてください", promptText);
   });
 }
-
 async function createAndUploadRoom(scenarioObj) {
-  if (!isFirebaseReady) {
-    toast("Firebaseの設定（firebaseConfig）を入力してください");
-    return;
-  }
+  if (!isFirebaseReady) { toast("Firebaseの設定（firebaseConfig）を入力してください"); return; }
+  const cleanScenario = sanitizeAndValidateScenario(scenarioObj);
   const roomId = generateRoomId();
+  const count = cleanScenario.characters.length;
+  const spec = getScaleSpecs(cleanScenario.playMinutes || 60, count);
+  const ticketsMax = cleanScenario.ticketsPerPlayer || spec.tickets;
   const initialData = {
-    scenario: scenarioObj,
-    phaseIndex: 0,
-    cardLocations: initCardLocations(scenarioObj),
-    tradeOffers: [],
-    chats: [],
-    votes: {},
-    truthRevealed: false,
-    createdAt: Date.now()
+    scenario: cleanScenario, phaseIndex: 0, timerEndsAt: null,
+    timerPausedSec: (cleanScenario.phases[0]?.minutes || 5) * 60,
+    cardLocations: initCardLocations(cleanScenario), participants: {},
+    ticketsMax, ticketsUsed: {}, tradeOffers: [], chats: [], inPersonPairs: [],
+    logs: [], votes: {}, votesRevealed: false, truthRevealed: false, createdAt: Date.now()
   };
-
   try {
     await db.collection(COLLECTION_NAME).doc(roomId).set(initialData);
-    state.roomId = roomId;
-    state.role = "master";
-    state.myCharId = null;
+    state.roomId = roomId; state.role = "master"; state.myCharId = null;
     Object.assign(state, initialData);
-    saveSessionLocal();
-    subscribeRoom(roomId);
-    enterLobby();
-    toast("オンライン部屋を作成しました！");
-  } catch (err) {
-    toast("部屋作成エラー: " + err.message);
-  }
+    saveSessionLocal(); subscribeRoom(roomId); enterLobby();
+    toast("オンライン部屋を作成しました！（整合性OK）");
+  } catch (err) { toast("部屋作成エラー: " + err.message); }
 }
-
 function createRoomWithSample() {
   if (!verifyMasterPass()) return;
   createAndUploadRoom(JSON.parse(JSON.stringify(SAMPLE_SCENARIO)));
 }
-
 function createRoomFromJson() {
   if (!verifyMasterPass()) return;
   const raw = document.getElementById("importJsonInput").value.trim();
   if (!raw) { toast("JSONを貼り付けてください"); return; }
-  try {
-    const parsed = extractJsonObject(raw);
-    if (!parsed.title || !Array.isArray(parsed.characters) || !Array.isArray(parsed.evidenceCards)) {
-      throw new Error("必要な項目（title / characters / evidenceCards）が足りません");
-    }
-    createAndUploadRoom(parsed);
-  } catch (err) {
-    toast("JSON読み込みエラー: " + err.message);
-  }
+  try { createAndUploadRoom(extractJsonObject(raw)); }
+  catch (err) { toast("JSON読み込みエラー: " + err.message); }
 }
-
+async function saveCurrentScenario() {
+  if (!isFirebaseReady || !state.scenario?.title) { toast("保存するシナリオがありません"); return; }
+  if (prompt("マスターパスワードを入力して保存します") !== MASTER_PASSWORD) { toast("マスターパスワードが違います"); return; }
+  try {
+    const docId = "sc_" + Date.now();
+    await db.collection(SAVED_COLLECTION).doc(docId).set({
+      title: state.scenario.title, catchphrase: state.scenario.catchphrase || "",
+      difficulty: state.scenario.difficulty || "ふつう", playMinutes: state.scenario.playMinutes || 60,
+      playerCount: (state.scenario.characters || []).length,
+      cardCount: (state.scenario.evidenceCards || []).length,
+      scenario: state.scenario, savedAt: Date.now()
+    });
+    toast(`「${state.scenario.title}」を保存しました！`);
+    loadSavedScenarios();
+  } catch (err) { toast("保存エラー: " + err.message); }
+}
+async function loadSavedScenarios() {
+  const wrap = document.getElementById("savedScenarioList");
+  if (!wrap || !isFirebaseReady) return;
+  wrap.innerHTML = "読み込み中…";
+  try {
+    const snap = await db.collection(SAVED_COLLECTION).orderBy("savedAt", "desc").get();
+    if (snap.empty) { wrap.innerHTML = `<div class="muted" style="padding:8px 0;">まだ保存されたシナリオはありません。</div>`; return; }
+    wrap.innerHTML = "";
+    snap.forEach(doc => {
+      const d = doc.data();
+      const dateStr = new Date(d.savedAt).toLocaleDateString("ja-JP");
+      const el = document.createElement("div");
+      el.className = "card"; el.style.background = "var(--card-2)"; el.style.marginBottom = "10px";
+      el.innerHTML = `
+        <div style="font-weight:700;font-size:15px;">${d.title}</div>
+        <div class="muted" style="margin:4px 0;">${d.playerCount}人 ／ ${d.difficulty} ／ ${d.playMinutes}分 ／ カード${d.cardCount}枚（保存日: ${dateStr}）</div>
+        <div class="action-bar">
+          <button type="button" class="btn ok small" onclick="launchSavedScenario('${doc.id}')">🚀 部屋作成</button>
+          <button type="button" class="btn secondary small" onclick="copySavedScenarioJson('${doc.id}')">📋 JSONコピー</button>
+          <button type="button" class="btn secondary small" style="color:#fda4af;" onclick="deleteSavedScenario('${doc.id}')">🗑️ 削除</button>
+        </div>`;
+      wrap.appendChild(el);
+    });
+  } catch (err) { wrap.innerHTML = "読み込みエラー: " + err.message; }
+}
+async function launchSavedScenario(docId) {
+  if (!verifyMasterPass()) return;
+  try {
+    const snap = await db.collection(SAVED_COLLECTION).doc(docId).get();
+    if (!snap.exists) { toast("シナリオが見つかりません"); return; }
+    await createAndUploadRoom(JSON.parse(JSON.stringify(snap.data().scenario)));
+  } catch (err) { toast("起動エラー: " + err.message); }
+}
+async function copySavedScenarioJson(docId) {
+  try {
+    const snap = await db.collection(SAVED_COLLECTION).doc(docId).get();
+    if (!snap.exists) return;
+    await navigator.clipboard?.writeText(JSON.stringify(snap.data().scenario, null, 2));
+    toast("JSONをコピーしました");
+  } catch (err) { toast("コピーエラー: " + err.message); }
+}
+async function deleteSavedScenario(docId) {
+  if (!verifyMasterPass() || !confirm("この保存済みシナリオを削除しますか？")) return;
+  try {
+    await db.collection(SAVED_COLLECTION).doc(docId).delete();
+    toast("削除しました"); loadSavedScenarios();
+  } catch (err) { toast("削除エラー: " + err.message); }
+}
 async function joinRoomByInput() {
   const id = document.getElementById("joinRoomId").value.trim().toUpperCase();
   if (!id) { toast("部屋IDを入力してください"); return; }
   await joinRoomById(id, true);
 }
-
 async function joinRoomById(id, showErrToast) {
-  if (!isFirebaseReady) {
-    toast("Firebaseの設定（firebaseConfig）が未設定です");
-    return;
-  }
+  if (!isFirebaseReady) { toast("Firebase未設定です"); return; }
   try {
     const snap = await db.collection(COLLECTION_NAME).doc(id).get();
-    if (!snap.exists) {
-      if (showErrToast) toast("部屋が見つかりません");
-      return;
-    }
-    const data = snap.data();
-    state.roomId = id;
-    state.role = "player";
-    state.myCharId = null;
-    Object.assign(state, {
-      scenario: data.scenario,
-      phaseIndex: data.phaseIndex ?? 0,
-      cardLocations: data.cardLocations || {},
-      tradeOffers: data.tradeOffers || [],
-      chats: data.chats || [],
-      votes: data.votes || {},
-      truthRevealed: !!data.truthRevealed
-    });
-    saveSessionLocal();
-    subscribeRoom(id);
-    enterLobby();
-  } catch (err) {
-    toast("入室エラー: " + err.message);
-  }
+    if (!snap.exists) { if (showErrToast) toast("部屋が見つかりません"); return; }
+    state.roomId = id; state.role = "player"; state.myCharId = null;
+    Object.assign(state, snap.data());
+    saveSessionLocal(); subscribeRoom(id); enterLobby();
+  } catch (err) { toast("入室エラー: " + err.message); }
 }
-
 function enterLobby() {
   document.getElementById("viewHome").classList.add("hidden");
   document.getElementById("viewLobby").classList.remove("hidden");
   document.getElementById("viewGame").classList.add("hidden");
   document.getElementById("bottomNav").classList.add("hidden");
-
   document.getElementById("headerTitle").textContent = state.scenario.title;
   document.getElementById("lobbyTitle").textContent = state.scenario.title;
   document.getElementById("lobbyRoomBadge").textContent = state.roomId;
-  document.getElementById("lobbyCatch").textContent = state.scenario.catchphrase;
+  document.getElementById("lobbyCatch").textContent = state.scenario.catchphrase || "";
   document.getElementById("lobbyMeta").textContent =
-    `難易度：${state.scenario.difficulty || "ふつう"} ／ 想定時間：${state.scenario.playMinutes || 60}分 ／ カード：${(state.scenario.evidenceCards || []).length}枚`;
+    `難易度：${state.scenario.difficulty || "ふつう"} ／ 時間：${state.scenario.playMinutes || 60}分 ／ 調査回数：1人${state.ticketsMax}回 ／ カード：${(state.scenario.evidenceCards || []).length}枚`;
   document.getElementById("drawerRoomId").textContent = state.roomId;
   document.getElementById("drawerRole").textContent = state.role === "master" ? "マスター" : "プレイヤー";
-
+  document.getElementById("masterDrawerTools").classList.toggle("hidden", state.role !== "master");
+  document.getElementById("btnSaveScenarioLobby").classList.toggle("hidden", state.role !== "master");
   const shareUrl = `${location.origin}${location.pathname}?room=${encodeURIComponent(state.roomId)}`;
   document.getElementById("shareUrlInput").value = shareUrl;
   const qrEl = document.getElementById("qrcode");
   qrEl.innerHTML = "";
   new QRCode(qrEl, { text: shareUrl, width: 150, height: 150 });
-
+  renderCharSelectList();
+}
+function renderCharSelectList() {
   const listEl = document.getElementById("charSelectList");
   listEl.innerHTML = "";
   state.scenario.characters.forEach(c => {
+    const ownerDev = state.participants[c.id];
+    const isMine = ownerDev && ownerDev === deviceId;
+    const isTaken = ownerDev && ownerDev !== deviceId;
     const div = document.createElement("div");
-    div.className = "card";
-    div.style.marginBottom = "10px";
+    div.className = "card"; div.style.marginBottom = "10px";
     div.innerHTML = `
-      <strong>${c.name}</strong>
-      <div class="muted">${c.profile}</div>
-      <button class="btn secondary small" style="margin-top:8px;" onclick="selectCharacter('${c.id}')">このキャラで参加</button>
-    `;
+      <div class="row"><strong>${c.name}</strong>
+        ${isMine ? `<span class="badge live">あなた</span>` : isTaken ? `<span class="badge culprit">参加済み</span>` : `<span class="badge">空き</span>`}
+      </div>
+      <div class="muted" style="margin-top:4px;">${c.profile}</div>
+      <button class="btn secondary small" style="margin-top:8px;" ${isTaken ? "disabled" : ""} onclick="selectCharacter('${c.id}')">
+        ${isMine ? "このキャラで再開" : isTaken ? "他の人が選択中" : "このキャラで参加"}
+      </button>`;
     listEl.appendChild(div);
   });
 }
-
 function copyShareUrl() {
   const inp = document.getElementById("shareUrlInput");
-  inp.select();
-  navigator.clipboard?.writeText(inp.value);
+  inp.select(); navigator.clipboard?.writeText(inp.value);
   toast("招待URLをコピーしました");
 }
-
 function selectCharacter(charId) {
-  state.myCharId = charId;
+  const ownerDev = state.participants[charId];
+  if (ownerDev && ownerDev !== deviceId) { toast("このキャラは他のプレイヤーが選択中です"); return; }
+  state.myCharId = charId; state.participants[charId] = deviceId;
   saveSessionLocal();
+  saveRoomToCloud({ [`participants.${charId}`]: deviceId });
   enterGame();
 }
-
 function enterGame() {
   document.getElementById("viewHome").classList.add("hidden");
   document.getElementById("viewLobby").classList.add("hidden");
   document.getElementById("viewGame").classList.remove("hidden");
   document.getElementById("bottomNav").classList.remove("hidden");
-
   document.getElementById("gameTitle").textContent = state.scenario.title;
-  document.getElementById("gameCatch").textContent = state.scenario.catchphrase;
-  document.getElementById("gameIntro").textContent = state.scenario.intro;
+  document.getElementById("gameCatch").textContent = state.scenario.catchphrase || "";
+  document.getElementById("gameIntro").textContent = state.scenario.intro || "";
   document.getElementById("drawerRoomId").textContent = state.roomId;
   document.getElementById("drawerRole").textContent = state.role === "master" ? "マスター" : "プレイヤー";
-
-  renderPhase();
-  renderHO();
-  renderEvidence();
-  setupChatTargets();
-  renderChat();
-  setupVoteSelect();
-  renderVoteResults();
-  renderTruth();
-  switchTab("Flow");
+  document.getElementById("masterDrawerTools").classList.toggle("hidden", state.role !== "master");
+  document.getElementById("btnOpenVotes").classList.toggle("hidden", state.role !== "master");
+  loadPersonalMemo(); renderPhase(); renderHO(); renderEvidence();
+  setupChatTargets(); renderInPersonList(); renderChat(); updateUnreadBadge();
+  setupVoteSelect(); renderVoteResults(); renderTruth(); switchTab("Flow");
 }
-
 function switchTab(name) {
+  activeMainTab = name;
   ["Flow", "HO", "Evidence", "Chat", "Vote"].forEach(t => {
     document.getElementById("tab" + t).classList.toggle("hidden", t !== name);
     document.getElementById("nav" + t).classList.toggle("active", t === name);
   });
+  if (name === "Chat") markChatRead();
 }
-
 function renderPhase() {
   const ph = state.scenario.phases[state.phaseIndex] || state.scenario.phases[0];
   document.getElementById("phaseBadge").textContent = ph.name;
   document.getElementById("phaseGuide").textContent = ph.guide;
-  state.timerSec = (ph.minutes || 5) * 60;
-  updateTimerDisplay();
 }
 function nextPhase() {
   if (state.phaseIndex < state.scenario.phases.length - 1) {
-    state.phaseIndex++; timerPause(); renderPhase();
-    saveRoomToCloud({ phaseIndex: state.phaseIndex });
+    const nextIdx = state.phaseIndex + 1;
+    const sec = (state.scenario.phases[nextIdx]?.minutes || 5) * 60;
+    state.phaseIndex = nextIdx; state.timerEndsAt = null; state.timerPausedSec = sec;
+    renderPhase();
+    saveRoomToCloud({ phaseIndex: nextIdx, timerEndsAt: null, timerPausedSec: sec });
   }
 }
 function prevPhase() {
   if (state.phaseIndex > 0) {
-    state.phaseIndex--; timerPause(); renderPhase();
-    saveRoomToCloud({ phaseIndex: state.phaseIndex });
+    const prevIdx = state.phaseIndex - 1;
+    const sec = (state.scenario.phases[prevIdx]?.minutes || 5) * 60;
+    state.phaseIndex = prevIdx; state.timerEndsAt = null; state.timerPausedSec = sec;
+    renderPhase();
+    saveRoomToCloud({ phaseIndex: prevIdx, timerEndsAt: null, timerPausedSec: sec });
   }
 }
-function updateTimerDisplay() {
-  const m = String(Math.floor(state.timerSec / 60)).padStart(2, "0");
-  const s = String(state.timerSec % 60).padStart(2, "0");
-  document.getElementById("timerDisplay").textContent = `${m}:${s}`;
-}
 function timerStart() {
-  if (state.timerRunning) return;
-  state.timerRunning = true;
-  state.timerInterval = setInterval(() => {
-    if (state.timerSec > 0) { state.timerSec--; updateTimerDisplay(); }
-    else { timerPause(); toast("⏰ タイマー終了！"); }
-  }, 1000);
+  if (state.timerEndsAt) return;
+  const endsAt = Date.now() + (state.timerPausedSec || 300) * 1000;
+  state.timerEndsAt = endsAt;
+  saveRoomToCloud({ timerEndsAt: endsAt });
 }
-function timerPause() { state.timerRunning = false; clearInterval(state.timerInterval); }
-function timerReset() { timerPause(); renderPhase(); }
-
+function timerPause() {
+  if (!state.timerEndsAt) return;
+  const rem = Math.max(0, Math.ceil((state.timerEndsAt - Date.now()) / 1000));
+  state.timerEndsAt = null; state.timerPausedSec = rem;
+  saveRoomToCloud({ timerEndsAt: null, timerPausedSec: rem });
+}
+function timerReset() {
+  const ph = state.scenario.phases[state.phaseIndex] || state.scenario.phases[0];
+  const sec = (ph.minutes || 5) * 60;
+  state.timerEndsAt = null; state.timerPausedSec = sec;
+  saveRoomToCloud({ timerEndsAt: null, timerPausedSec: sec });
+}
 function renderHO() {
   const me = state.scenario.characters.find(c => c.id === state.myCharId);
   if (!me) return;
@@ -1018,7 +824,9 @@ function renderHO() {
   document.getElementById("hoMission").textContent = me.mission;
   document.getElementById("hoInitial").textContent = me.initialInfo;
 }
-
+function memoKey() { return `madamys_memo_${state.roomId}_${state.myCharId}`; }
+function loadPersonalMemo() { document.getElementById("personalMemo").value = localStorage.getItem(memoKey()) || ""; }
+function savePersonalMemo() { localStorage.setItem(memoKey(), document.getElementById("personalMemo").value); }
 function switchEvTab(tab) {
   activeEvTab = tab;
   document.getElementById("evTabField").classList.toggle("active", tab === "field");
@@ -1026,13 +834,16 @@ function switchEvTab(tab) {
   document.getElementById("evTabPublic").classList.toggle("active", tab === "public");
   renderEvidence();
 }
-function getCardName(id) {
-  return state.scenario.evidenceCards.find(c => c.id === id)?.title || id;
+function getCardName(id) { return state.scenario.evidenceCards.find(c => c.id === id)?.title || id; }
+function getCharName(id) { return state.scenario.characters.find(c => c.id === id)?.name || id; }
+function toggleCardOpen(id) {
+  if (openCardIds.has(id)) openCardIds.delete(id); else openCardIds.add(id);
+  renderEvidence();
 }
-function getCharName(id) {
-  return state.scenario.characters.find(c => c.id === id)?.name || id;
+function pushLog(text) {
+  const time = new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+  saveRoomToCloud({ logs: firebase.firestore.FieldValue.arrayUnion(`[${time}] ${text}`) });
 }
-
 function renderEvidence() {
   const cards = state.scenario.evidenceCards || [];
   const locs = state.cardLocations || {};
@@ -1040,116 +851,99 @@ function renderEvidence() {
   const pubCards = cards.filter(c => locs[c.id] === "public");
   document.getElementById("myCardCount").textContent = myCards.length;
   document.getElementById("pubCardCount").textContent = pubCards.length;
-
+  const used = state.ticketsUsed[state.myCharId] || 0;
+  const remaining = Math.max(0, state.ticketsMax - used);
+  document.getElementById("ticketCountLabel").textContent = `${remaining} / ${state.ticketsMax}`;
   const incArea = document.getElementById("incomingTradesArea");
   incArea.innerHTML = "";
-  const incoming = (state.tradeOffers || []).filter(t => t.toChar === state.myCharId);
-  incoming.forEach(t => {
+  (state.tradeOffers || []).filter(t => t.toChar === state.myCharId).forEach(t => {
     const box = document.createElement("div");
     box.className = "card";
-    box.style.background = "rgba(245,158,11,0.12)";
-    box.style.borderColor = "var(--gold)";
+    box.style.background = "rgba(245,158,11,0.12)"; box.style.borderColor = "var(--gold)";
     box.innerHTML = `
-      <div style="font-size:13px;">
-        <strong>${getCharName(t.fromChar)}</strong> から交換提案：<br>
-        相手「${getCardName(t.offerCardId)}」 ⇄ 自分「${getCardName(t.requestCardId)}」
-      </div>
+      <div style="font-size:13px;"><strong>${getCharName(t.fromChar)}</strong> から交換提案：<br>
+      相手「${getCardName(t.offerCardId)}」 ⇄ 自分「${getCardName(t.requestCardId)}」</div>
       <div class="action-bar">
         <button class="btn ok small" onclick="acceptTrade('${t.id}')">OK（交換する）</button>
         <button class="btn secondary small" onclick="rejectTrade('${t.id}')">断る</button>
-      </div>
-    `;
+      </div>`;
     incArea.appendChild(box);
   });
-
   const wrap = document.getElementById("evidenceList");
   wrap.innerHTML = "";
-
   if (activeEvTab === "field") {
     cards.forEach(c => {
       const loc = locs[c.id] || "field";
       if (loc === "public") return;
       const isField = loc === "field";
       const el = document.createElement("div");
-      el.className = "card";
-      el.style.background = "var(--card-2)";
+      el.className = "card"; el.style.background = "var(--card-2)";
       el.innerHTML = `
-        <div class="row">
-          <div>
-            <span class="badge">${c.category || "証拠"}</span>
-            <span class="badge">${c.area}</span>
-            <div style="margin-top:4px;"><strong>${c.title}</strong></div>
-          </div>
-          ${isField
-            ? `<button class="btn small" onclick="drawCard('${c.id}')">引く（密匿）</button>`
-            : `<span class="badge mine">${loc === state.myCharId ? "あなた所持" : getCharName(loc) + "所持"}</span>`
-          }
+        <div class="row"><div>
+          <span class="badge">${c.category}</span> <span class="badge">${c.area}</span>
+          <div style="margin-top:4px;"><strong>${c.title}</strong></div>
         </div>
-      `;
+        ${isField
+          ? `<button class="btn small" ${remaining <= 0 ? "disabled" : ""} onclick="drawCard('${c.id}')">${remaining <= 0 ? "回数0" : "引く（1回消費）"}</button>`
+          : `<span class="badge mine">${loc === state.myCharId ? "あなた所持" : getCharName(loc) + "所持"}</span>`}
+        </div>`;
       wrap.appendChild(el);
     });
   } else if (activeEvTab === "mine") {
     if (myCards.length === 0) {
-      wrap.innerHTML = `<div class="muted" style="text-align:center; padding:12px;">手札にカードはありません</div>`;
-      return;
+      wrap.innerHTML = `<div class="muted" style="text-align:center;padding:12px;">手札にカードはありません</div>`;
+    } else {
+      myCards.forEach(c => {
+        const isOpen = openCardIds.has(c.id);
+        const el = document.createElement("div");
+        el.className = "card"; el.style.background = "var(--card-2)";
+        el.innerHTML = `
+          <div style="margin-bottom:6px;"><span class="badge">${c.category}</span> <span class="badge">${c.area}</span> <strong style="margin-left:4px;">${c.title}</strong></div>
+          ${isOpen
+            ? `<div class="pre" onclick="toggleCardOpen('${c.id}')" style="cursor:pointer;">${c.text}</div><div class="muted" style="font-size:11px;margin-top:4px;">（本文タップで閉じる）</div>`
+            : `<div class="spoiler-cover" onclick="toggleCardOpen('${c.id}')">🔒 タップして本文を表示（誤視防止）</div>`}
+          <div class="action-bar">
+            <button class="btn blue small" onclick="publishCard('${c.id}')">📢 全体公開</button>
+            <button class="btn warn small" onclick="openTradeModal('${c.id}')">🤝 渡す/交換</button>
+          </div>`;
+        wrap.appendChild(el);
+      });
     }
-    myCards.forEach(c => {
-      const el = document.createElement("div");
-      el.className = "card";
-      el.style.background = "var(--card-2)";
-      el.innerHTML = `
-        <div style="margin-bottom:6px;">
-          <span class="badge">${c.category || "証拠"}</span>
-          <span class="badge">${c.area}</span>
-          <strong style="margin-left:4px;">${c.title}</strong>
-        </div>
-        <div class="pre">${c.text}</div>
-        <div class="action-bar">
-          <button class="btn blue small" onclick="publishCard('${c.id}')">📢 全体公開</button>
-          <button class="btn warn small" onclick="openTradeModal('${c.id}')">🤝 渡す/交換</button>
-          <button class="btn secondary small" onclick="returnCardToField('${c.id}')">↩ 場に戻す</button>
-        </div>
-      `;
-      wrap.appendChild(el);
-    });
   } else {
     if (pubCards.length === 0) {
-      wrap.innerHTML = `<div class="muted" style="text-align:center; padding:12px;">全体公開されたカードはありません</div>`;
-      return;
+      wrap.innerHTML = `<div class="muted" style="text-align:center;padding:12px;">全体公開されたカードはありません</div>`;
+    } else {
+      pubCards.forEach(c => {
+        const el = document.createElement("div");
+        el.className = "card"; el.style.background = "var(--card-2)";
+        el.innerHTML = `
+          <div style="margin-bottom:6px;"><span class="badge public">全体公開</span> <span class="badge">${c.area}</span> <strong style="margin-left:4px;">${c.title}</strong></div>
+          <div class="pre">${c.text}</div>`;
+        wrap.appendChild(el);
+      });
     }
-    pubCards.forEach(c => {
-      const el = document.createElement("div");
-      el.className = "card";
-      el.style.background = "var(--card-2)";
-      el.innerHTML = `
-        <div style="margin-bottom:6px;">
-          <span class="badge public">全体公開</span>
-          <span class="badge">${c.area}</span>
-          <strong style="margin-left:4px;">${c.title}</strong>
-        </div>
-        <div class="pre">${c.text}</div>
-      `;
-      wrap.appendChild(el);
-    });
   }
+  const logBox = document.getElementById("evidenceLogs");
+  if (!state.logs || state.logs.length === 0) logBox.textContent = "まだログはありません";
+  else logBox.innerHTML = state.logs.slice().reverse().map(l => `<div>${l}</div>`).join("");
 }
-
 function drawCard(id) {
+  const used = state.ticketsUsed[state.myCharId] || 0;
+  if (used >= state.ticketsMax) { toast("調査回数が残っていません"); return; }
+  const nextUsed = used + 1;
   state.cardLocations[id] = state.myCharId;
-  saveRoomToCloud({ [`cardLocations.${id}`]: state.myCharId });
-  toast("カードを引きました");
+  state.ticketsUsed[state.myCharId] = nextUsed;
+  openCardIds.add(id);
+  saveRoomToCloud({ [`cardLocations.${id}`]: state.myCharId, [`ticketsUsed.${state.myCharId}`]: nextUsed });
+  pushLog(`${getCharName(state.myCharId)} が『${getCardName(id)}』を調査しました`);
+  toast("カードを引きました（残り" + (state.ticketsMax - nextUsed) + "回）");
 }
 function publishCard(id) {
   state.cardLocations[id] = "public";
   saveRoomToCloud({ [`cardLocations.${id}`]: "public" });
+  pushLog(`${getCharName(state.myCharId)} が『${getCardName(id)}』を全体公開しました`);
   toast("カードを全体公開しました");
 }
-function returnCardToField(id) {
-  state.cardLocations[id] = "field";
-  saveRoomToCloud({ [`cardLocations.${id}`]: "field" });
-  toast("カードを場に戻しました");
-}
-
 function openTradeModal(cardId) {
   tradeTargetCardId = cardId;
   document.getElementById("tradeModalCardTitle").textContent = `対象カード：「${getCardName(cardId)}」`;
@@ -1158,12 +952,10 @@ function openTradeModal(cardId) {
   state.scenario.characters.forEach(c => {
     if (c.id === state.myCharId) return;
     const opt = document.createElement("option");
-    opt.value = c.id; opt.textContent = c.name;
-    sel.appendChild(opt);
+    opt.value = c.id; opt.textContent = c.name; sel.appendChild(opt);
   });
   document.getElementById("tradeMode").value = "give";
-  toggleTradeOfferSelect();
-  updateTradePartnerCards();
+  toggleTradeOfferSelect(); updateTradePartnerCards();
   document.getElementById("tradeModalBg").classList.remove("hidden");
 }
 function closeTradeModal() {
@@ -1171,29 +963,23 @@ function closeTradeModal() {
   tradeTargetCardId = null;
 }
 function toggleTradeOfferSelect() {
-  const isSwap = document.getElementById("tradeMode").value === "swap";
-  document.getElementById("tradeSwapWrap").classList.toggle("hidden", !isSwap);
+  document.getElementById("tradeSwapWrap").classList.toggle("hidden", document.getElementById("tradeMode").value !== "swap");
 }
 function updateTradePartnerCards() {
   const partnerId = document.getElementById("tradeTargetPlayer").value;
   const sel = document.getElementById("tradePartnerCard");
   sel.innerHTML = "";
   const cards = (state.scenario.evidenceCards || []).filter(c => state.cardLocations[c.id] === partnerId);
-  if (cards.length === 0) {
-    sel.innerHTML = `<option value="">（相手は手札を持っていません）</option>`;
-    return;
-  }
+  if (cards.length === 0) { sel.innerHTML = `<option value="">（相手は手札を持っていません）</option>`; return; }
   cards.forEach(c => {
     const opt = document.createElement("option");
-    opt.value = c.id; opt.textContent = c.title;
-    sel.appendChild(opt);
+    opt.value = c.id; opt.textContent = c.title; sel.appendChild(opt);
   });
 }
 function confirmTradeAction() {
   const toChar = document.getElementById("tradeTargetPlayer").value;
   const mode = document.getElementById("tradeMode").value;
   if (!toChar || !tradeTargetCardId) return;
-
   if (mode === "give") {
     state.cardLocations[tradeTargetCardId] = toChar;
     saveRoomToCloud({ [`cardLocations.${tradeTargetCardId}`]: toChar });
@@ -1202,27 +988,16 @@ function confirmTradeAction() {
   } else {
     const reqCard = document.getElementById("tradePartnerCard").value;
     if (!reqCard) { toast("相手が手札を持っていません"); return; }
-    const newOffers = [...state.tradeOffers, {
-      id: "tr_" + Date.now(),
-      fromChar: state.myCharId,
-      toChar,
-      offerCardId: tradeTargetCardId,
-      requestCardId: reqCard
-    }];
-    state.tradeOffers = newOffers;
-    saveRoomToCloud({ tradeOffers: newOffers });
+    const offer = { id: "tr_" + Date.now(), fromChar: state.myCharId, toChar, offerCardId: tradeTargetCardId, requestCardId: reqCard };
+    saveRoomToCloud({ tradeOffers: firebase.firestore.FieldValue.arrayUnion(offer) });
     closeTradeModal();
     toast("交換を提案しました");
   }
 }
 function acceptTrade(tradeId) {
-  const idx = state.tradeOffers.findIndex(t => t.id === tradeId);
-  if (idx === -1) return;
-  const t = state.tradeOffers[idx];
+  const t = state.tradeOffers.find(x => x.id === tradeId);
+  if (!t) return;
   const nextOffers = state.tradeOffers.filter(x => x.id !== tradeId);
-  state.cardLocations[t.offerCardId] = t.toChar;
-  state.cardLocations[t.requestCardId] = t.fromChar;
-  state.tradeOffers = nextOffers;
   saveRoomToCloud({
     [`cardLocations.${t.offerCardId}`]: t.toChar,
     [`cardLocations.${t.requestCardId}`]: t.fromChar,
@@ -1231,47 +1006,72 @@ function acceptTrade(tradeId) {
   toast("カード交換が成立しました！");
 }
 function rejectTrade(tradeId) {
-  const nextOffers = state.tradeOffers.filter(t => t.id !== tradeId);
-  state.tradeOffers = nextOffers;
-  saveRoomToCloud({ tradeOffers: nextOffers });
+  saveRoomToCloud({ tradeOffers: state.tradeOffers.filter(t => t.id !== tradeId) });
   toast("交換提案を断りました");
 }
-
 function setupChatTargets() {
-  const sel = document.getElementById("chatTarget");
-  sel.innerHTML = "";
-  state.scenario.characters.forEach(c => {
-    if (c.id === state.myCharId) return;
-    const opt = document.createElement("option");
-    opt.value = c.id; opt.textContent = c.name;
-    sel.appendChild(opt);
+  ["chatTarget", "inPersonTarget"].forEach(id => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = "";
+    state.scenario.characters.forEach(c => {
+      if (c.id === state.myCharId) return;
+      const opt = document.createElement("option");
+      opt.value = c.id; opt.textContent = c.name; sel.appendChild(opt);
+    });
   });
+}
+function renderInPersonList() {
+  const area = document.getElementById("inPersonList");
+  const btn = document.getElementById("btnInPerson");
+  const pairs = state.inPersonPairs || [];
+  if (pairs.length === 0) area.innerHTML = `<div class="muted" style="font-size:12px;">現在、対面密談中のペアはいません</div>`;
+  else area.innerHTML = pairs.map(p => `<div class="status-pill">🗣️ ${getCharName(p.a)} ⇄ ${getCharName(p.b)}（対面密談中）</div>`).join("");
+  const myPair = pairs.find(p => p.a === state.myCharId || p.b === state.myCharId);
+  btn.textContent = myPair ? "対面密談を終了" : "対面密談を開始";
+  btn.className = myPair ? "btn secondary small" : "btn blue small";
+}
+function toggleInPersonTalk() {
+  const pairs = state.inPersonPairs || [];
+  const myPair = pairs.find(p => p.a === state.myCharId || p.b === state.myCharId);
+  if (myPair) {
+    saveRoomToCloud({ inPersonPairs: pairs.filter(p => p.a !== state.myCharId && p.b !== state.myCharId) });
+    toast("対面密談を終了しました");
+  } else {
+    const target = document.getElementById("inPersonTarget").value;
+    if (!target) return;
+    saveRoomToCloud({ inPersonPairs: [...pairs, { a: state.myCharId, b: target, startedAt: Date.now() }] });
+    toast("対面密談を開始しました");
+  }
+}
+function lastReadKey() { return `madamys_read_${state.roomId}_${state.myCharId}`; }
+function markChatRead() { localStorage.setItem(lastReadKey(), String(Date.now())); updateUnreadBadge(); }
+function onChatTargetChange() { renderChat(); markChatRead(); }
+function updateUnreadBadge() {
+  const badge = document.getElementById("chatUnreadBadge");
+  if (!badge) return;
+  if (activeMainTab === "Chat") { badge.classList.add("hidden"); return; }
+  const lastRead = Number(localStorage.getItem(lastReadKey()) || 0);
+  const unread = (state.chats || []).filter(m => m.to === state.myCharId && (m.ts || 0) > lastRead).length;
+  if (unread > 0) { badge.textContent = unread; badge.classList.remove("hidden"); }
+  else badge.classList.add("hidden");
 }
 function sendChat() {
   const inp = document.getElementById("chatInput");
   const text = inp.value.trim();
   const to = document.getElementById("chatTarget").value;
   if (!text || !to) return;
-  const newMsg = {
-    from: state.myCharId, to, text,
-    time: new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })
-  };
-  const nextChats = [...state.chats, newMsg];
-  state.chats = nextChats;
+  const newMsg = { from: state.myCharId, to, text, ts: Date.now(), time: new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) };
   inp.value = "";
-  saveRoomToCloud({ chats: nextChats });
-  renderChat();
+  saveRoomToCloud({ chats: firebase.firestore.FieldValue.arrayUnion(newMsg) });
 }
 function renderChat() {
   const box = document.getElementById("chatBox");
   const target = document.getElementById("chatTarget").value;
   box.innerHTML = "";
-  const filtered = state.chats.filter(m =>
-    (m.from === state.myCharId && m.to === target) ||
-    (m.from === target && m.to === state.myCharId)
-  );
+  const filtered = (state.chats || []).filter(m =>
+    (m.from === state.myCharId && m.to === target) || (m.from === target && m.to === state.myCharId));
   if (filtered.length === 0) {
-    box.innerHTML = `<div class="muted" style="text-align:center; padding:12px;">まだメッセージはありません</div>`;
+    box.innerHTML = `<div class="muted" style="text-align:center;padding:12px;">まだメッセージはありません</div>`;
     return;
   }
   filtered.forEach(m => {
@@ -1282,44 +1082,84 @@ function renderChat() {
   });
   box.scrollTop = box.scrollHeight;
 }
-
 function setupVoteSelect() {
   const sel = document.getElementById("voteSelect");
   sel.innerHTML = "";
   state.scenario.characters.forEach(c => {
     const opt = document.createElement("option");
-    opt.value = c.id; opt.textContent = c.name;
-    sel.appendChild(opt);
+    opt.value = c.id; opt.textContent = c.name; sel.appendChild(opt);
   });
 }
 function submitVote() {
   const target = document.getElementById("voteSelect").value;
   state.votes[state.myCharId] = target;
-  saveRoomToCloud({ [`votes.${state.myCharId}`]: target });
-  toast("投票を記録しました！");
+  const totalPlayers = state.scenario.characters.length;
+  const isAllVoted = Object.keys(state.votes).length >= totalPlayers;
+  const patch = { [`votes.${state.myCharId}`]: target };
+  if (isAllVoted) patch.votesRevealed = true;
+  saveRoomToCloud(patch);
+  toast(isAllVoted ? "全員投票完了！結果を開示しました" : "投票を記録しました");
 }
+function masterOpenVotes() { saveRoomToCloud({ votesRevealed: true }); }
 function renderVoteResults() {
   const area = document.getElementById("voteResultArea");
-  const entries = Object.entries(state.votes);
-  if (entries.length === 0) { area.innerHTML = `<div class="muted">まだ投票はありません</div>`; return; }
-  area.innerHTML = "<h3>現在の投票状況</h3>" + entries.map(([f, t]) =>
-    `<div class="muted">・${getCharName(f)} → <strong>${getCharName(t)}</strong></div>`
-  ).join("");
+  const entries = Object.entries(state.votes || {});
+  const totalPlayers = state.scenario.characters.length;
+  if (entries.length === 0) { area.innerHTML = `<div class="muted">まだ投票はありません（0 / ${totalPlayers}人）</div>`; return; }
+  if (!state.votesRevealed) {
+    area.innerHTML = `<h3>投票状況（${entries.length} / ${totalPlayers}人 完了）</h3>` +
+      entries.map(([f]) => `<div class="muted">・${getCharName(f)}：投票済み（秘密）</div>`).join("");
+    return;
+  }
+  const counts = {};
+  entries.forEach(([, t]) => { counts[t] = (counts[t] || 0) + 1; });
+  const max = Math.max(...Object.values(counts));
+  const topIds = Object.keys(counts).filter(k => counts[k] === max);
+  let html = `<h3>📊 投票結果（一斉オープン）</h3>`;
+  Object.entries(counts).sort((a, b) => b[1] - a[1]).forEach(([cid, n]) => {
+    const mark = n === max ? (topIds.length > 1 ? "【同票】" : "【最多】") : "";
+    html += `<div>・<strong>${getCharName(cid)}</strong>：${n}票 ${mark}</div>`;
+  });
+  html += `<hr style="border-color:var(--border);margin:8px 0;">`;
+  html += entries.map(([f, t]) => `<div class="muted">${getCharName(f)} → ${getCharName(t)}</div>`).join("");
+  if (topIds.length > 1) html += `<div class="badge culprit" style="margin-top:8px;">同票です！議論または決選投票を行ってください</div>`;
+  area.innerHTML = html;
 }
-function revealTruth() {
-  state.truthRevealed = true;
-  saveRoomToCloud({ truthRevealed: true });
-}
+function revealTruth() { saveRoomToCloud({ truthRevealed: true }); }
 function renderTruth() {
-  const t = state.scenario.truth;
-  document.getElementById("truthSummary").textContent = t.summary;
-  document.getElementById("truthLogic").textContent = t.decisiveLogic;
-  document.getElementById("truthArrested").textContent = t.endingArrested;
-  document.getElementById("truthEscaped").textContent = t.endingEscaped;
+  const t = state.scenario.truth || {};
+  document.getElementById("truthSummary").textContent = t.summary || "";
+  document.getElementById("truthLogic").textContent = t.decisiveLogic || "";
+  document.getElementById("truthArrested").textContent = t.endingArrested || "";
+  document.getElementById("truthEscaped").textContent = t.endingEscaped || "";
   document.getElementById("truthContent").classList.toggle("hidden", !state.truthRevealed);
   document.getElementById("btnRevealTruth").textContent = state.truthRevealed ? "解禁済み" : "一斉解禁";
 }
-
+function masterAddTicketAll() {
+  const next = (state.ticketsMax || 2) + 1;
+  saveRoomToCloud({ ticketsMax: next });
+  toast(`全員の調査回数を ${next}回 に増やしました`);
+}
+function masterUnlockChar() {
+  const names = state.scenario.characters.map((c, i) => `${i + 1}: ${c.name}`).join("\n");
+  const idx = Number(prompt("ロック解除するキャラ番号を入力してください:\n" + names)) - 1;
+  const target = state.scenario.characters[idx];
+  if (!target) return;
+  saveRoomToCloud({ [`participants.${target.id}`]: firebase.firestore.FieldValue.delete() });
+  toast(`${target.name} のロックを解除しました`);
+}
+function masterResetVotes() {
+  if (!confirm("投票をリセットして決選投票を始めますか？")) return;
+  saveRoomToCloud({ votes: {}, votesRevealed: false });
+  toast("投票をリセットしました");
+}
+async function deleteCurrentRoomFromCloud() {
+  if (!state.roomId || !confirm(`部屋 ${state.roomId} のデータをクラウドから完全に削除しますか？`)) return;
+  try {
+    await db.collection(COLLECTION_NAME).doc(state.roomId).delete();
+    logoutRoom(); toast("部屋データを削除しました");
+  } catch (err) { toast("削除エラー: " + err.message); }
+}
 function toggleDrawer(show) {
   document.getElementById("drawerBg").classList.toggle("hidden", !show);
   document.getElementById("drawer").classList.toggle("hidden", !show);
@@ -1328,32 +1168,27 @@ function showRulesModal() {
   toggleDrawer(false);
   alert(
     "【GMレス AIマダミスの遊び方】\n" +
-    "1. 『進行』タブのタイマーと案内文に従って進めます。\n" +
-    "2. 『自分のHO』は他の人に見せないでください。\n" +
-    "3. 『証拠』タブで山札からカードを引き、『全体公開』『渡す/交換』『場に戻す』を駆使します。\n" +
-    "4. 秘密の相談は『密談』タブで1対1で行えます。\n" +
-    "5. 最後に『投票』タブで犯人を指名し、真相解説を解禁します。"
+    "1. 『進行』タブの同期タイマーと案内文に従って進めます。\n" +
+    "2. 『自分のHO』は他人に見せないでください（下に個人メモ欄あり）。\n" +
+    "3. 『証拠』タブでチケットを消費してカードを引き、必要に応じて『全体公開』『渡す/交換』を使います（場に戻す機能はありません）。\n" +
+    "4. 『密談』タブでチャットまたは対面密談ステータスを宣言できます。\n" +
+    "5. 最後に『投票』タブで犯人を指名し、全員投票後に結果オープンと真相解説を解禁します。"
   );
 }
 function goHomeMenu() {
   toggleDrawer(false);
   if (!state.roomId) return;
-  state.myCharId = null;
-  saveSessionLocal();
-  enterLobby();
+  state.myCharId = null; saveSessionLocal(); enterLobby();
 }
 function rejoinMaster() {
   toggleDrawer(false);
   if (!state.roomId) { toast("現在入室している部屋がありません"); return; }
   if (prompt("マスターパスワードを入力してください") === MASTER_PASSWORD) {
     state.role = "master"; saveSessionLocal(); enterLobby(); toast("マスターとして再入室しました");
-  } else {
-    toast("パスワードが違います");
-  }
+  } else toast("パスワードが違います");
 }
 function logoutRoom() {
   toggleDrawer(false);
-  timerPause();
   if (unsubscribeRoom) unsubscribeRoom();
   localStorage.removeItem("madamys_session");
   state.roomId = null; state.role = null; state.myCharId = null;
