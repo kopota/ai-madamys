@@ -342,6 +342,10 @@
       background: rgba(225, 29, 72, 0.35);
       border-top-color: var(--accent);
     }
+    nav.bottom-nav button:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
   </style>
 </head>
 <body>
@@ -372,6 +376,7 @@
     <hr style="border-color:var(--border); margin:16px 0;" />
     <div class="muted" style="font-weight:700; margin-bottom:4px;">👑 マスター救済ツール</div>
     <button class="btn warn" onclick="masterAddTicketAll()">🎫 全員の調査回数を＋1</button>
+    <button class="btn blue" onclick="openAllHOModal()">👀 全員のHOを確認（ネタバレ）</button>
     <button class="btn secondary" onclick="masterUnlockChar()">🔓 キャラ選択ロック解除</button>
     <button class="btn secondary" onclick="masterResetVotes()">↺ 投票をリセット（決選投票）</button>
     <button class="btn secondary" onclick="masterResetActions()">↺ アクションをリセット</button>
@@ -408,6 +413,18 @@
       <button class="btn secondary" onclick="closeTradeModal()">キャンセル</button>
       <button class="btn ok" onclick="confirmTradeAction()">実行する</button>
     </div>
+  </div>
+</div>
+
+<!-- All HO Modal (Master Only) -->
+<div id="allHOModalBg" class="modal-bg hidden" onclick="if(event.target===this)closeAllHOModal()">
+  <div class="modal" style="max-width:560px;">
+    <div class="row" style="margin-bottom:10px;">
+      <h2 style="margin:0;">👑 全員のHO一覧（マスター用）</h2>
+      <button type="button" class="btn secondary small" onclick="closeAllHOModal()">閉じる</button>
+    </div>
+    <p class="muted">※プレイヤーに見えないよう注意して確認してください。</p>
+    <div id="allHOContent"></div>
   </div>
 </div>
 
@@ -1658,7 +1675,31 @@ function enterGame() {
   switchTab("Flow");
 }
 
+function isEvidencePhaseActive() {
+  const ph = state.scenario?.phases?.[state.phaseIndex];
+  if (!ph) return false;
+  const text = `${ph.name || ""} ${ph.guide || ""}`;
+  return /調査|証拠|探索|議論/.test(text);
+}
+
+function updateEvidenceTabLock() {
+  const btn = document.getElementById("navEvidence");
+  if (!btn) return;
+  const unlocked = isEvidencePhaseActive();
+  btn.disabled = !unlocked;
+  btn.title = unlocked ? "証拠・調査" : "調査フェイズになるまで開けません";
+
+  // ロック中に証拠タブを開いていた場合は進行タブへ戻す
+  if (!unlocked && activeMainTab === "Evidence") {
+    switchTab("Flow");
+  }
+}
+
 function switchTab(name) {
+  if (name === "Evidence" && !isEvidencePhaseActive()) {
+    toast("調査フェイズになるまで「証拠」タブは開けません");
+    return;
+  }
   activeMainTab = name;
   ["Flow", "HO", "Evidence", "Chat", "Vote"].forEach(t => {
     document.getElementById("tab" + t).classList.toggle("hidden", t !== name);
@@ -1673,6 +1714,7 @@ function renderPhase() {
   document.getElementById("phaseBadge").textContent = ph.name;
   document.getElementById("phaseGuide").textContent = ph.guide;
   renderPublicInfo();
+  updateEvidenceTabLock();
 }
 function renderPublicInfo() {
   const rm = document.getElementById("phaseRoadmap");
@@ -2543,6 +2585,57 @@ function clearMapImage() {
   renderPublicInfo();
   toast("地図画像を削除しました");
 }
+
+function openAllHOModal() {
+  if (state.role !== "master") {
+    toast("マスターのみ閲覧できます");
+    return;
+  }
+  toggleDrawer(false);
+  if (!confirm("【ネタバレ注意】全キャラクターの役職・秘密・ミッションを表示します。よろしいですか？")) {
+    return;
+  }
+  const wrap = document.getElementById("allHOContent");
+  const chars = state.scenario?.characters || [];
+  if (!wrap) return;
+
+  wrap.innerHTML = chars.map(c => {
+    const isCulprit = (c.role || "").includes("犯人");
+    const relHtml = c.relations
+      ? `<div class="muted" style="margin-top:6px; white-space:pre-wrap;"><strong>【他キャラへの印象】</strong>\n${c.relations}</div>`
+      : "";
+    const actionsHtml = Array.isArray(c.specialActions) && c.specialActions.length > 0
+      ? `<div class="muted" style="margin-top:6px;"><strong>【アクション候補】</strong>` +
+        c.specialActions.map(a => {
+          const label = typeof a === "string" ? a : a.label;
+          const eff = typeof a === "string" ? "" : (a.effect ? `（${a.effect}）` : "");
+          return `<div style="margin-top:2px;">・${label}${eff}</div>`;
+        }).join("") + `</div>`
+      : "";
+
+    return `
+      <div class="card" style="background:var(--card-2); margin-bottom:12px;">
+        <div class="row">
+          <strong>${getCharName(c.id)}</strong>
+          <span class="badge ${isCulprit ? "culprit" : "innocent"}">${c.role || "不明"}</span>
+        </div>
+        <div class="muted" style="font-size:12px; margin-top:2px;">${c.profile || ""}</div>
+        <div style="margin-top:8px; font-size:13px; white-space:pre-wrap;"><strong>【秘密】</strong>\n${c.secret || ""}</div>
+        <div style="margin-top:8px; font-size:13px; white-space:pre-wrap;"><strong>【ミッション】</strong>\n${c.mission || ""}</div>
+        <div style="margin-top:8px; font-size:13px; white-space:pre-wrap;"><strong>【初期情報】</strong>\n${c.initialInfo || ""}</div>
+        ${relHtml}
+        ${actionsHtml}
+      </div>
+    `;
+  }).join("");
+
+  document.getElementById("allHOModalBg").classList.remove("hidden");
+}
+
+function closeAllHOModal() {
+  document.getElementById("allHOModalBg").classList.add("hidden");
+}
 </script>
+
 </body>
 </html>
