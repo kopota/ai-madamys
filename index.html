@@ -762,6 +762,19 @@ function setProgStep(stepNum, status) {
   }
 }
 
+// JSON抽出の安全ヘルパー（前後に余計な文章や```jsonが付いても確実にJSON部分を取り出す）
+function extractJsonObject(rawText) {
+  let text = String(rawText || "").trim();
+  text = text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/i, "").trim();
+  const first = text.indexOf("{");
+  const last = text.lastIndexOf("}");
+  if (first !== -1 && last !== -1 && last > first) {
+    text = text.slice(first, last + 1);
+  }
+  return JSON.parse(text);
+}
+
+// 1回あたりのAPI呼び出し（responseMimeTypeなし＋120秒タイムアウト）
 async function callGeminiJSON(apiKey, promptText, timeoutMs = 120000) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -779,7 +792,6 @@ async function callGeminiJSON(apiKey, promptText, timeoutMs = 120000) {
         body: JSON.stringify({
           contents: [{ parts: [{ text: promptText }] }],
           generationConfig: {
-            responseMimeType: "application/json",
             temperature: 0.85
           }
         })
@@ -793,17 +805,16 @@ async function callGeminiJSON(apiKey, promptText, timeoutMs = 120000) {
     }
 
     const data = await res.json();
-    let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
     if (!raw) throw new Error("AIからの返信が空でした");
-
-    raw = raw.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    return JSON.parse(raw);
+    return extractJsonObject(raw);
   } catch (err) {
     clearTimeout(timeoutId);
     throw err;
   }
 }
 
+// 4段階分割でシナリオ生成
 async function createRoomWithAI() {
   if (!verifyMasterPass()) return;
   const apiKey = document.getElementById("geminiKey").value.trim();
@@ -817,7 +828,7 @@ async function createRoomWithAI() {
   const diffRule = selectedDiff === "やさしい"
     ? "1ステップの単純な矛盾で犯人を特定できるようにし、無実の人の秘密は軽めにする。"
     : selectedDiff === "むずかしい"
-    ? "多層的なトリック・時系列のズレ・ミスリードを入れ、無実の全員に強い動機と秘密を持たせる。全カードの情報を論理的に統合しないと解けないようにする。"
+    ? "多層的なトリック・時系列のズレ・ミスリードを入れ、無実の全員に強い動機と秘密を持たせる。"
     : "2ステップ以上の証言・証拠の組み合わせで矛盾が崩れるバランスにする。";
 
   const btn = document.getElementById("btnGenAI");
@@ -838,132 +849,127 @@ async function createRoomWithAI() {
   }, 500);
 
   btn.disabled = true;
-  btn.textContent = "⏳ 3ステップで生成中…";
+  btn.textContent = "⏳ 分割生成中…";
 
   try {
     // ---------------------------------------------------------
-    // Step 1: 骨格・事件の真相・キャラ一覧
+    // Step 1: タイトル・導入・真相・時系列（超軽量）
     // ---------------------------------------------------------
     setProgStep(1, "active");
-    statusEl.textContent = "⏳ Step 1/3：事件の骨格・タイムラインを設計中…";
+    statusEl.textContent = "⏳ 1/4：事件の基本設定・真相を設計中…";
 
     const prompt1 = `
-あなたは複数人用マーダーミステリー（GMレス形式）の設計者です。
-Step 1として「作品の骨格・事件の真相・キャラ一覧」だけをJSON形式のみで出力してください。
-
-【条件】
-- テーマ: ${theme}
-- 人数: ${count}人（犯人1人、無実${count - 1}人）
-- 難易度: ${selectedDiff}（${diffRule}）
-- 視覚パズル（暗号表・地図の配置）は禁止。すべてテキストの論理で解けること。
+マーダーミステリーの基本設定だけをJSON形式のみで出力してください（前置き・解説・Markdown不要）。
+テーマ: ${theme} / 人数: ${count}人 / 難易度: ${selectedDiff}（${diffRule}）
 
 {
   "title": "作品タイトル",
   "catchphrase": "30文字以内のキャッチコピー（ネタバレなし）",
-  "intro": "全員に表示する共通導入（250〜350文字）",
-  "timeline": "事件前〜発生〜発見までの正確な時系列",
-  "culpritId": "c1",
-  "truthSummary": "事件の全貌（動機・トリック）",
+  "intro": "全員に表示する共通導入（180〜260文字）",
+  "timeline": "事件前〜発生〜発見までの簡潔な時系列",
+  "truthSummary": "事件の全貌（犯行の動機・手口）"
+}
+`.trim();
+
+    const step1 = await callGeminiJSON(apiKey, prompt1, 120000);
+    if (!step1.title) throw new Error("Step 1の出力に title がありません");
+    setProgStep(1, "done");
+
+    // ---------------------------------------------------------
+    // Step 2: キャラクター一覧（公開プロフィールと役割）
+    // ---------------------------------------------------------
+    setProgStep(2, "active");
+    statusEl.textContent = "⏳ 2/4：登場人物の配役を作成中…";
+
+    const prompt2 = `
+以下の事件設定に合う${count}人の登場人物（犯人1人、無実${count - 1}人）だけをJSON形式のみで出力してください（前置き・解説・Markdown不要）。
+
+【事件設定】
+${JSON.stringify(step1)}
+
+{
   "characters": [
     { "id": "c1", "name": "キャラ名", "profile": "年齢・性別・職業", "role": "犯人 または 無実" }
   ]
 }
 `.trim();
 
-    const step1 = await callGeminiJSON(apiKey, prompt1, 120000);
-    if (!step1.title || !Array.isArray(step1.characters)) {
-      throw new Error("Step 1の出力に必要な項目（title/characters）が不足しています");
-    }
-    setProgStep(1, "done");
-
-    // ---------------------------------------------------------
-    // Step 2: 各キャラのHOと証拠カード執筆
-    // ---------------------------------------------------------
-    setProgStep(2, "active");
-    statusEl.textContent = "⏳ Step 2/3：各キャラのHOと証拠カードを執筆中…";
-
-    const prompt2 = `
-以下の設計図（Step 1）をもとに、Step 2として「各キャラクターの詳細HO」と「証拠カード」だけをJSON形式のみで出力してください。
-
-【Step 1 設計図】
-${JSON.stringify(step1)}
-
-【条件】
-- 各キャラのsecret文字量: ${spec.hoLen}程度。
-- 全員に「知られたくない秘密」と「サブミッション」を持たせること。
-- evidenceCardsはちょうど${spec.cards}枚。
-- categoryは必ず「死体・現場」「場・エリア」「人物・所持品」「アイテム」のいずれかにする。
-- Step 1のtimelineと絶対に矛盾させないこと。
-
-{
-  "detailedCharacters": [
-    {
-      "id": "c1",
-      "secret": "秘密の背景・時系列の行動記録",
-      "mission": "勝利条件・サブミッション",
-      "initialInfo": "初期所持情報（他キャラの行動目撃など）"
-    }
-  ],
-  "evidenceCards": [
-    {
-      "id": "e1",
-      "category": "死体・現場",
-      "area": "エリア名",
-      "title": "カード名",
-      "text": "カード本文"
-    }
-  ]
-}
-`.trim();
-
     const step2 = await callGeminiJSON(apiKey, prompt2, 120000);
-    if (!Array.isArray(step2.detailedCharacters) || !Array.isArray(step2.evidenceCards)) {
-      throw new Error("Step 2の出力に必要な項目が不足しています");
+    if (!Array.isArray(step2.characters) || step2.characters.length === 0) {
+      throw new Error("Step 2の出力に characters がありません");
     }
     setProgStep(2, "done");
 
     // ---------------------------------------------------------
-    // Step 3: 整合性チェック・進行フェーズ・結末分岐
+    // Step 3: 各キャラのHO（秘密）と証拠カード
     // ---------------------------------------------------------
     setProgStep(3, "active");
-    setProgStep(4, "active");
-    statusEl.textContent = "⏳ Step 3/3：矛盾チェック・進行表・結末を作成中…";
+    statusEl.textContent = "⏳ 3/4：秘密（HO）と証拠カードを執筆中…";
 
     const prompt3 = `
-以下のStep 1とStep 2のデータを確認し、GMレス進行用の「フェーズ表（合計${selectedMinutes}分）」と「論理的決定打・結末分岐」をJSON形式のみで出力してください。
+以下の設定と配役をもとに、各キャラの秘密（HO）と証拠カード（ちょうど${spec.cards}枚）だけをJSON形式のみで出力してください（前置き・解説・Markdown不要）。
 
-【Step 1】
+【事件設定】
 ${JSON.stringify(step1)}
+【配役】
+${JSON.stringify(step2.characters)}
 
-【Step 2】
-${JSON.stringify(step2)}
+【ルール】
+- 各キャラのsecretは${spec.hoLen}程度。timelineと絶対に矛盾させないこと。
+- 視覚パズル禁止。すべてテキストの論理で解けること。
+- evidenceCardsのcategoryは「死体・現場」「場・エリア」「人物・所持品」「アイテム」のいずれかにする。
 
-【条件】
-- phasesのminutesの合計が概ね${selectedMinutes}分になるように配分する（フェーズ数は${spec.phaseCount}個前後）。
-- decisiveLogicには「どの証言・証拠カードを組み合わせると矛盾が崩れるか」を具体的に書くこと。
+{
+  "detailedCharacters": [
+    { "id": "c1", "secret": "秘密の背景・行動記録", "mission": "勝利条件・サブミッション", "initialInfo": "初期所持情報" }
+  ],
+  "evidenceCards": [
+    { "id": "e1", "category": "死体・現場", "area": "エリア名", "title": "カード名", "text": "カード本文" }
+  ]
+}
+`.trim();
+
+    const step3 = await callGeminiJSON(apiKey, prompt3, 120000);
+    if (!Array.isArray(step3.detailedCharacters) || !Array.isArray(step3.evidenceCards)) {
+      throw new Error("Step 3の出力に必要な項目が不足しています");
+    }
+    setProgStep(3, "done");
+
+    // ---------------------------------------------------------
+    // Step 4: 進行フェーズ表・論理的決定打・結末
+    // ---------------------------------------------------------
+    setProgStep(4, "active");
+    statusEl.textContent = "⏳ 4/4：進行表・論理チェック・結末を作成中…";
+
+    const prompt4 = `
+以下のシナリオデータに合うGMレス進行用のフェーズ表（合計${selectedMinutes}分・${spec.phaseCount}個前後）と、決定打・結末分岐だけをJSON形式のみで出力してください（前置き・解説・Markdown不要）。
+
+【設定】
+${JSON.stringify(step1)}
+【HO・証拠】
+${JSON.stringify(step3)}
 
 {
   "phases": [
     { "name": "Phase 1: 導入・HO読み込み", "minutes": 5, "guide": "読み上げ案内文" }
   ],
-  "decisiveLogic": "犯人を特定する論理的決定打",
-  "endingArrested": "犯人逮捕ルートのエンディング（150〜250文字）",
-  "endingEscaped": "犯人逃亡ルートのエンディング（150〜250文字）"
+  "decisiveLogic": "犯人を特定する論理的決定打（どの証言と証拠で矛盾が崩れるか）",
+  "endingArrested": "犯人逮捕ルートの結末（120〜200文字）",
+  "endingEscaped": "犯人逃亡ルートの結末（120〜200文字）"
 }
 `.trim();
 
-    const step3 = await callGeminiJSON(apiKey, prompt3, 120000);
-    setProgStep(3, "done");
+    const step4 = await callGeminiJSON(apiKey, prompt4, 120000);
     setProgStep(4, "done");
 
     // ---------------------------------------------------------
-    // マージ・検証・部屋作成
+    // 結合・部屋作成
     // ---------------------------------------------------------
     setProgStep(5, "active");
     statusEl.textContent = "⏳ データを結合して部屋を作成中…";
 
-    const mergedCharacters = step1.characters.map(c => {
-      const det = step2.detailedCharacters.find(d => d.id === c.id) || {};
+    const mergedCharacters = step2.characters.map(c => {
+      const det = step3.detailedCharacters.find(d => d.id === c.id) || {};
       return {
         id: c.id,
         name: c.name,
@@ -981,14 +987,14 @@ ${JSON.stringify(step2)}
       playMinutes: selectedMinutes,
       catchphrase: step1.catchphrase || "",
       intro: step1.intro || "",
-      phases: Array.isArray(step3.phases) && step3.phases.length > 0 ? step3.phases : SAMPLE_SCENARIO.phases,
+      phases: Array.isArray(step4.phases) && step4.phases.length > 0 ? step4.phases : SAMPLE_SCENARIO.phases,
       characters: mergedCharacters,
-      evidenceCards: step2.evidenceCards,
+      evidenceCards: step3.evidenceCards,
       truth: {
         summary: step1.truthSummary || "",
-        decisiveLogic: step3.decisiveLogic || "",
-        endingArrested: step3.endingArrested || "",
-        endingEscaped: step3.endingEscaped || ""
+        decisiveLogic: step4.decisiveLogic || "",
+        endingArrested: step4.endingArrested || "",
+        endingEscaped: step4.endingEscaped || ""
       }
     };
 
@@ -1007,7 +1013,7 @@ ${JSON.stringify(step2)}
     state.truthRevealed = false;
     saveRoomToStorage();
     enterLobby();
-    toast("3ステップ生成が完了しました！");
+    toast("シナリオ生成が完了しました！");
   } catch (err) {
     statusEl.textContent = "❌ 生成に失敗しました";
     const statusMatch = String(err.message).match(/HTTP\s+(\d{3})/);
@@ -1067,6 +1073,7 @@ function copyDiagLog() {
   toast("診断ログをコピーしました");
 }
 
+// 診断ボタン（モデル一覧＋実送信テスト付き）
 async function runApiDiagnostics() {
   const apiKey = document.getElementById("geminiKey").value.trim();
   const lines = [];
@@ -1081,7 +1088,6 @@ async function runApiDiagnostics() {
     return;
   }
 
-  // v1beta と v1 の両方で /models を取得して利用可能なモデルを確認
   for (const ver of ["v1beta", "v1"]) {
     lines.push(`\n--- ${ver}/models チェック ---`);
     try {
@@ -1100,10 +1106,37 @@ async function runApiDiagnostics() {
         .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
         .map(m => m.name.replace(/^models\//, ""));
       lines.push(`generateContent対応モデル (${models.length}件):`);
-      lines.push(models.slice(0, 20).join(", ") || "（なし）");
       lines.push(`設定中の "${MODEL_NAME}" が含まれるか: ${models.includes(MODEL_NAME) ? "✅ はい" : "❌ いいえ"}`);
     } catch (e) {
       lines.push("通信エラー: " + e.message);
+    }
+  }
+
+  // 実際に最小のgenerateContentを1回送って応答速度を確認
+  lines.push("\n--- generateContent 実送信テスト ---");
+  for (const testModel of [MODEL_NAME, "gemini-3.8-flash", "gemini-4-argon"]) {
+    const t0 = Date.now();
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 15000);
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1/models/${testModel}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        signal: ctrl.signal,
+        body: JSON.stringify({ contents: [{ parts: [{ text: "OKとだけ返答して" }] }] })
+      });
+      clearTimeout(tid);
+      const sec = ((Date.now() - t0) / 1000).toFixed(1);
+      if (r.ok) {
+        const j = await r.json();
+        const ans = j?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "(空)";
+        lines.push(`✅ ${testModel}: ${sec}秒 で成功 -> "${ans}"`);
+      } else {
+        lines.push(`❌ ${testModel}: HTTP ${r.status} (${sec}秒)`);
+      }
+    } catch (e) {
+      const sec = ((Date.now() - t0) / 1000).toFixed(1);
+      lines.push(`⏱ ${testModel}: ${sec}秒 で失敗 (${e.name})`);
     }
   }
 
