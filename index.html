@@ -1275,7 +1275,7 @@ function copyScenarioPrompt() {
 【必ずチェック＆修正する8項目】
 1. AIの独り言・推敲跡（「いや、待て」「――違う！」等）の削除
 2. 全員の行動時刻・物音・メモ・スマホ履歴のタイムライン矛盾修正
-3. 密室・施錠トリック（誰が・いつ・どの鍵で閉めたか）の統一
+3. 密室・施錠トリック（使う場合のみ：誰が・いつ・どの鍵で閉めたか）の統一
 4. 全アイテム・初期情報・伏線のtruth内での完全回収
 5. エンディング（endingEscaped等）とのアイテム所持の整合性修正
 6. 証拠カード1枚だけで犯人が即確定してしまう表現の緩和
@@ -1312,9 +1312,9 @@ ${gimmickSection}
 2. **「1枚で確定」の一発バレ禁止**：証拠カードに「犯人の特徴・名前・能力」をそのまま直結させて犯人を特定させないこと。必ず「2つ以上の証拠・証言の組み合わせ」で論理的に絞り込ませること。
 3. **すべての伏線・所持品の完全回収**：HOの初期情報・秘密・証拠カードに出したすべてのアイテム（メモ、封筒、傷、割れた物など）について、「いつ・誰が・なぜそこに置いたか／残したか」を必ず truth.summary 内で説明し、宙に浮く謎を残さないこと。
 4. **時系列・物理配置の厳密な一致**：
-   - 犯行時刻、外出時刻、施錠・チェーンをかけた時刻、メモやスマホの送信時刻に1分でも不自然な逆転がないこと。
-   - 「密室（内側からチェーン等）」を使う場合は、**誰がいつ内側から閉めたか**を必ず明記すること。
-   - 見取り図（mapText）の配置と矛盾する描写を禁止すること。
+   - 犯行時刻、外出時刻、メモやスマホの送信時刻に不自然な逆転がないこと。
+   - **密室・施錠トリック（サムターン・ドアチェーン・予備キー等）は毎回使わず、ストーリーに合う場合のみ採用すること。** 密室を使う場合のみ「誰がいつ閉めたか」を必ず明記する。
+   - 見取り図（mapText）がある場合は、その位置関係と目撃・カメラ・物音の描写を矛盾なく一致させること。
 5. **犯人の行動の合理性**：犯人が不自然な動きをする場合は、必ず納得できる具体的な理由を truth に書くこと。
 6. **ご都合アイテム・後出し設定の禁止**：specialActions に、導入・HO・証拠カードのどこにも伏線がないアイテムや能力を登場させないこと。
 7. **人数バランスと共犯の成立条件**：3人プレイで「共犯」を入れる場合、単純な多数決（2票 vs 1票）で無実が詰む構造は禁止。囚人のジレンマ（裏切り特典）、投票対象の変更、無実への切り札付与のいずれかを必ず組み込むこと。
@@ -1338,8 +1338,8 @@ ${gimmickSection}
 - サブミッション達成・妨害、他キャラを共犯／身代わりにする、捕まっても逃亡・証拠隠滅する、ギミックを使った最後の逆転など、投票後に意味のある行動を各キャラに2〜3個ずつ（必ず「何もしない（見守る）」も含めて）用意すること。
 
 【地図（見取り図）ルール】
-- 舞台が分かるシンプルなテキスト見取り図（全角15〜18文字以内）を "mapText" に出力すること。
-- あわせて "mapImagePrompt" に、真上からの2D正投影・窓は外壁内の2本線のみ（カーテン・ガラス面・床に倒れた窓は禁止）・ネタバレなしの英語プロンプトを出力すること。
+- 位置関係や移動経路が推理に必要なストーリーのときのみ、シンプルなテキスト見取り図（全角15〜18文字以内）を "mapText" に、真上からの2D正投影・窓は外壁内の2本線のみ（カーテン・ガラス面・床に倒れた窓は禁止）・ネタバレなしの英語プロンプトを "mapImagePrompt" に出力すること。
+- **見取り図が不要なストーリー（会話・心理戦メイン、屋外、時系列や証言の食い違い中心など）の場合は、"mapText" と "mapImagePrompt" をどちらも空文字 "" にすること。**
 
 【その他のルール】
 - evidenceCardsのcategoryは必ず「死体・現場」「場・エリア」「人物・所持品」「アイテム」のいずれかにする。
@@ -1351,8 +1351,8 @@ ${gimmickSection}
   "ticketsPerPlayer": ${spec.tickets},
   "catchphrase": "30文字以内のキャッチコピー（ネタバレ・ギミック名なし）",
   "intro": "全員に表示する共通導入（世界観・前提ルールを明記し、臨場感のある文章で）",
-  "mapText": "┌─────┬─────┐\\n│書斎 │廊下 │\\n└─────┴─────┘",
-  "mapImagePrompt": "Strictly flat 2D orthographic top-down architectural floor plan of the setting, zero perspective, no 3D walls. Windows drawn ONLY as thin double lines embedded inside exterior walls (no glass panes, no curtains, no windows on the floor). Minimalist board game map style, rooms labeled clearly in Japanese matching mapText. No blood, no dead bodies, no spoilers.",
+  "mapText": "不要な場合は空文字 \"\"。必要な場合のみ ┌─────┬─────┐\\n│書斎 │廊下 │\\n└─────┴─────┘",
+  "mapImagePrompt": "不要な場合は空文字 \"\"。必要な場合のみ Strictly flat 2D orthographic top-down architectural floor plan ...",
   "actionPhaseGuide": "投票が終了しました。各自、最後の秘密アクションを1つ選んで確定してください。",
   "scoreRules": {
     "culpritEscape": 10,
@@ -1383,7 +1383,7 @@ ${gimmickSection}
     { "id": "e1", "category": "死体・現場", "area": "エリア名", "title": "カード名", "text": "本文" }
   ],
   "truth": {
-    "summary": "事件の全貌（全アイテム・全時刻・施錠の経緯を矛盾なく回収）",
+    "summary": "事件の全貌（全アイテム・全時刻を矛盾なく回収）",
     "decisiveLogic": "論理的決定打（2つ以上の証拠・証言の組み合わせ）",
     "endingArrested": "逮捕ルート結末",
     "endingEscaped": "逃亡ルート結末"
@@ -1769,8 +1769,8 @@ function renderPublicInfo() {
   const mapUploadArea = document.getElementById("mapUploadArea");
 
   if (mapCard) {
-    const hasMap = !!(state.scenario.mapText || state.scenario.mapImagePrompt || state.mapImageData);
-    mapCard.classList.toggle("hidden", !hasMap && state.role !== "master");
+    const hasMap = !!((state.scenario.mapText || "").trim() || (state.scenario.mapImagePrompt || "").trim() || state.mapImageData);
+    mapCard.classList.toggle("hidden", !hasMap);
 
     if (state.mapImageData) {
       mapImg.src = state.mapImageData;
@@ -1778,11 +1778,11 @@ function renderPublicInfo() {
       mapEl.classList.add("hidden");
     } else {
       mapImg.classList.add("hidden");
-      mapEl.classList.toggle("hidden", !state.scenario.mapText);
+      mapEl.classList.toggle("hidden", !(state.scenario.mapText || "").trim());
       mapEl.textContent = state.scenario.mapText || "";
     }
 
-    if (btnCopyMap) btnCopyMap.classList.toggle("hidden", !state.scenario.mapImagePrompt);
+    if (btnCopyMap) btnCopyMap.classList.toggle("hidden", !(state.scenario.mapImagePrompt || "").trim());
     if (mapUploadArea) mapUploadArea.classList.toggle("hidden", state.role !== "master");
   }
 }
