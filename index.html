@@ -470,6 +470,14 @@
         </div>
       </div>
       <button type="button" class="btn blue" id="btnSaveScenarioLobby" onclick="saveCurrentScenario()">💾 このシナリオをライブラリに保存</button>
+      <div id="lobbyMapTools" class="hidden" style="margin-top:12px; padding-top:12px; border-top:1px dashed var(--border);">
+        <h3 style="margin-top:0;">🗺 現場・見取り図（マップ準備）</h3>
+        <button type="button" class="btn secondary small" style="width:100%;" onclick="copyMapImagePrompt()">📋 マップ生成用プロンプトをコピー（ナノバナナ用）</button>
+        <label style="margin-top:10px;">生成した地図画像をアップロード（全員に即時同期）</label>
+        <input type="file" accept="image/*" onchange="uploadMapImage(event)" style="font-size:13px;" />
+        <img id="lobbyMapPreview" class="hidden" style="width:100%; border-radius:10px; border:1px solid var(--border); margin-top:8px;" alt="地図プレビュー" />
+        <button type="button" id="btnClearLobbyMap" class="btn secondary small hidden" style="margin-top:6px; color:#fda4af;" onclick="clearMapImage()">画像を削除してテキストに戻す</button>
+      </div>
     </div>
 
     <div class="card">
@@ -1002,6 +1010,7 @@ function subscribeRoom(roomId) {
 
     if (!document.getElementById("viewLobby").classList.contains("hidden")) {
       renderCharSelectList();
+      renderLobbyMapPreview();
     }
     if (!document.getElementById("viewGame").classList.contains("hidden")) {
       if (prevPhase !== state.phaseIndex) renderPhase();
@@ -1156,7 +1165,7 @@ function copyScenarioPrompt() {
   "catchphrase": "30文字以内のキャッチコピー（ネタバレなし）",
   "intro": "全員に表示する共通導入",
   "mapText": "┌─────┬─────┐\\n│書斎 │廊下 │\\n└─────┴─────┘",
-  "mapImagePrompt": "2D top-down architectural floor plan of the setting, clean minimalist board game map style, rooms labeled in Japanese matching mapText. No blood, no dead bodies, no spoilers, high contrast, readable on smartphone.",
+  "mapImagePrompt": "Strictly flat 2D orthographic top-down architectural floor plan of the setting, zero perspective, no 3D walls. Windows drawn ONLY as thin double lines embedded inside exterior walls (no glass panes, no curtains, no windows on the floor). Minimalist board game map style, rooms labeled clearly in Japanese matching mapText. No blood, no dead bodies, no spoilers.",
   "actionPhaseGuide": "投票が終了しました。各自、最後の秘密アクションを1つ選んで確定してください。",
   "phases": [
     { "name": "Phase 1: 導入・HO読み込み", "minutes": 5, "guide": "読み上げ案内文" }
@@ -1389,6 +1398,9 @@ function enterLobby() {
   document.getElementById("drawerRole").textContent = state.role === "master" ? "マスター" : "プレイヤー";
   document.getElementById("masterDrawerTools").classList.toggle("hidden", state.role !== "master");
   document.getElementById("btnSaveScenarioLobby").classList.toggle("hidden", state.role !== "master");
+  const lMapTools = document.getElementById("lobbyMapTools");
+  if (lMapTools) lMapTools.classList.toggle("hidden", state.role !== "master");
+  renderLobbyMapPreview();
 
   const savedName = localStorage.getItem("madamys_player_name") || "";
   const nameInp = document.getElementById("myPlayerNameInput");
@@ -2216,13 +2228,46 @@ function logoutRoom() {
   toast("ログアウトしました");
 }
 
+function renderLobbyMapPreview() {
+  const img = document.getElementById("lobbyMapPreview");
+  const clearBtn = document.getElementById("btnClearLobbyMap");
+  if (!img || !clearBtn) return;
+  if (state.mapImageData) {
+    img.src = state.mapImageData;
+    img.classList.remove("hidden");
+    clearBtn.classList.remove("hidden");
+  } else {
+    img.classList.add("hidden");
+    clearBtn.classList.add("hidden");
+  }
+}
+
 function copyMapImagePrompt() {
-  const p = state.scenario?.mapImagePrompt;
-  if (!p) { toast("地図用の画像プロンプトがありません"); return; }
+  const s = state.scenario || {};
+  let p = s.mapImagePrompt;
+  const rules = `
+Style & layout rules (STRICT):
+- Strictly flat 2D orthographic top-down architectural floor plan (straight-down 90-degree view only).
+- Zero perspective, no 3D tilt, no isometric view, no visible vertical wall faces.
+- Windows MUST be drawn strictly as thin parallel double lines embedded inside the exterior wall line ONLY.
+- NEVER draw vertical glass windows, curtains, window frames, or windows lying flat on the floor.
+- Doors are drawn strictly as thin swing-arc symbols inside wall openings.
+- Clean minimalist board game map / blueprint style with flat pastel fills and clear black outlines.
+- Rooms labeled clearly in Japanese only.
+- No blood, no dead bodies, no spoilers, high contrast, readable on smartphone.`.trim();
+
+  if (!p) {
+    const mapDesc = s.mapText ? `\nFloor plan layout:\n${s.mapText}` : "";
+    p = `Create a floor plan for the murder mystery setting "${s.title || "mystery house"}".\n${rules}${mapDesc}`;
+  } else {
+    // すでにmapImagePromptがあるシナリオでも、破綻防止ルールを末尾に自動付与する
+    p = `${p}\n\n${rules}`;
+  }
+
   navigator.clipboard?.writeText(p).then(() => {
-    toast("地図生成用プロンプトをコピーしました！ナノバナナに貼ってください");
+    toast("修正版マップ生成プロンプトをコピーしました！ナノバナナに貼ってください");
   }).catch(() => {
-    prompt("以下をコピーして画像生成に使ってください", p);
+    prompt("以下をコピーしてナノバナナに貼り付けてください", p);
   });
 }
 
@@ -2233,7 +2278,6 @@ function uploadMapImage(event) {
   reader.onload = (e) => {
     const img = new Image();
     img.onload = () => {
-      // Firestore容量上限対策：最大幅1000pxに自動リサイズ＋JPEG圧縮
       const maxW = 1000;
       const scale = img.width > maxW ? maxW / img.width : 1;
       const canvas = document.createElement("canvas");
@@ -2245,6 +2289,7 @@ function uploadMapImage(event) {
 
       state.mapImageData = compressed;
       saveRoomToCloud({ mapImageData: compressed });
+      renderLobbyMapPreview();
       renderPublicInfo();
       toast("地図画像をアップロードして全員に同期しました！");
     };
@@ -2257,6 +2302,7 @@ function clearMapImage() {
   if (!confirm("アップロードした地図画像を削除しますか？")) return;
   state.mapImageData = null;
   saveRoomToCloud({ mapImageData: null });
+  renderLobbyMapPreview();
   renderPublicInfo();
   toast("地図画像を削除しました");
 }
