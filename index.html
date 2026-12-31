@@ -457,6 +457,16 @@
 
       <div class="scale-box" id="scalePreview"></div>
 
+      <label>シナリオのギミック（ワンパターン防止）</label>
+      <select id="genGimmick">
+        <option value="random" selected>🎲 おまかせランダム（毎回違う仕組み）</option>
+        <option value="progressive">⏳ 途中開示・変化型（フェーズごとに新情報や追加事件が発生）</option>
+        <option value="unreliable">🧠 勘違い・記憶錯綜型（HOは本人目線で、実は誰かが騙されている／無自覚犯）</option>
+        <option value="cooperate">🤝 特殊決着・共犯型（投票以外の条件や、共犯・裏切りが絡む）</option>
+        <option value="light">🎉 ゆるゆる・コメディ型（大げさ演技・おまけ投票・明るい複数エンディング）</option>
+        <option value="classic">🕵️ 王道・本格推理型（緻密な時系列とアリバイ崩し重視）</option>
+      </select>
+
       <button type="button" class="btn blue" onclick="copyScenarioPrompt()">① Gemini用プロンプトをコピー（ネタバレ防止付）</button>
       <label>② Geminiが出力したJSONをここに貼り付け</label>
       <textarea id="importJsonInput" rows="4" placeholder='{ "title": "...", "characters": [...], "evidenceCards": [...] }'></textarea>
@@ -580,6 +590,8 @@
           <span id="hoRoleBadge" class="badge">立場</span>
         </div>
         <p id="hoProfile" class="muted"></p>
+        <h3>🤝 他の登場人物への印象・関わり</h3>
+        <div id="hoRelations" class="pre"></div>
         <h3>🔒 あなたの秘密の背景・行動記録</h3>
         <div id="hoSecret" class="pre"></div>
         <h3>🎯 勝利条件・サブミッション</h3>
@@ -686,6 +698,8 @@
           <div id="truthArrested" class="pre"></div>
           <h3>結末：犯人逃亡ルート</h3>
           <div id="truthEscaped" class="pre"></div>
+          <h3>🏆 最終スコア計算</h3>
+          <div id="scoreBoardArea"></div>
         </div>
         <button type="button" class="btn blue" style="margin-top:14px;" onclick="saveCurrentScenario()">💾 このシナリオをライブラリに保存</button>
       </div>
@@ -1171,12 +1185,38 @@ function copyScenarioPrompt() {
   const theme = document.getElementById("genTheme").value.trim() || "雪山の洋館";
   const count = Number(document.getElementById("genCount").value) || 4;
   const spec = getScaleSpecs(selectedMinutes, count);
+  const gimmickVal = document.getElementById("genGimmick")?.value || "random";
+
+  const gimmickMap = {
+    progressive: "【途中開示・変化型】最初から全情報を出さず、中盤フェーズの開始時に『新しい事件・状況変化・追加情報』が必ず起きるように設計する。序盤の推理が途中で覆るカタルシスを入れる。",
+    unreliable: "【勘違い・無自覚型】ハンドアウトはあくまで『本人目線』で書かれているため、実は誰かが嘘を信じ込まされている（例：無自覚な犯人、誤った記憶）仕掛けを1つ組み込む。",
+    cooperate: "【共犯・裏切り・特殊決着型】単純な犯人1人vs無実全員ではなく、共犯・利害一致・裏切り、または特定の行動・交渉で勝敗や結末が変わる要素を組み込む。",
+    light: "【ゆるゆる・コメディ型】重たい殺人ではなく、日常トラブルや勘違いなど明るく笑える事件にする。大げさなリアクションが映える設定と、おまけ投票（一番怪しかった人等）やハッピー寄りの複数エンディングにする。",
+    classic: "【王道・本格推理型】時系列・物理的証拠・証言の矛盾がパズルのように噛み合う、手応えのある王道マーダーミステリーにする。"
+  };
+
+  let chosenKey = gimmickMap[gimmickVal] ? gimmickVal : null;
+  if (!chosenKey) {
+    const keys = Object.keys(gimmickMap);
+    chosenKey = keys[Math.floor(Math.random() * keys.length)];
+  }
+  const chosenGimmick = gimmickMap[chosenKey];
+  // 共犯型のときだけ人数内訳の例外を許可し、それ以外は犯人1人固定
+  const peopleRule = chosenKey === "cooperate"
+    ? `犯人1人＋共犯・裏切り役1人まで可、残りは無実`
+    : `犯人1人、無実${count - 1}人`;
 
   const diffRule = selectedDiff === "やさしい"
-    ? "【やさしい設計】トリックは1つだけ。決定的な証拠カードを1枚見つければ1ステップの論理（アリバイ矛盾）で犯人を特定できる。無実の人の秘密は犯行と無関係な軽いもの（恥ずかしいミス等）にする。"
+    ? "【やさしい設計】トリックは1つだけ。決定的な証拠カードを1枚見つければ1ステップの論理（アリバイ矛盾）で犯人を特定できる。無実の人の秘密は犯行と無関係な軽いものにする。"
     : selectedDiff === "むずかしい"
-    ? "【むずかしい設計】時系列トリック・偽装工作・ミスリードを必ず組み込む。証拠カード1枚では犯人が決まらず、3人以上の証言と複数の証拠を突き合わせないと矛盾が崩れないようにする。無実の全員にも「犯行時刻に現場付近にいた理由」と「強い動機」を持たせ、容疑が割れる設計にする。"
+    ? "【むずかしい設計】時系列トリック・偽装工作・ミスリードを必ず組み込む。証拠カード1枚では犯人が決まらず、3人以上の証言と複数の証拠を突き合わせないと矛盾が崩れないようにする。無実の全員にも「犯行時刻に現場付近にいた理由」と「強い動機」を持たせる。"
     : "【ふつう設計】2ステップの論理（Aの証言とBの証拠を組み合わせるとCの嘘がバレる）で犯人を特定できるバランスにする。無実の1人には少し怪しい行動・秘密を持たせる。";
+
+  // 文章量を増量（短編でもしっかり読み応え＋会話のネタがある量）
+  const richHoLen = selectedMinutes <= 20 ? "300〜450文字"
+    : selectedMinutes <= 45 ? "500〜750文字"
+    : selectedMinutes <= 90 ? "800〜1,200文字"
+    : "1,200〜1,800文字";
 
   const prompt = `
 あなたは複数人用マーダーミステリー（GMレス形式）のシナリオライターです。
@@ -1192,23 +1232,35 @@ function copyScenarioPrompt() {
 【口調・呼称ルール（厳守）】
 - 「お前」「てめえ」などの乱暴な二人称は禁止。必ず「あなた」またはキャラクター名で呼ぶこと。
 
+【今回のゲームシステム・ギミック（最重要）】
+${chosenGimmick}
+
 【条件】
 - テーマ: ${theme}
-- 人数: ${count}人（犯人1人、無実${count - 1}人）
+- 人数: ${count}人（${peopleRule}）
 - 難易度: ${selectedDiff}（${diffRule}）
 - プレイ時間: 合計${selectedMinutes}分（phasesのminutesの合計が概ね${selectedMinutes}分になるよう配分）
 - 1人あたりの調査回数: ${spec.tickets}回（合計${count * spec.tickets}回）
 - 証拠カード総数: ちょうど${spec.cards}枚（余り2枚。決定打となる情報は複数ルートから辿れるようにすること）
-- ボリューム: 各キャラのsecretは${spec.hoLen}程度。
+- 文章量: 各キャラのsecretは **${richHoLen}** 程度で、感情や情景までしっかり書き込むこと。
+- **他のプレイヤーへの印象・関わり**: 各キャラに必ず "relations" 項目を入れ、自分以外の全キャラそれぞれに対する印象・過去の関わり・今夜気になっていることを1〜2文ずつ具体的に書くこと（会話が盛り上がるフックにする）。
 
-【地図（見取り図）ルール】
-- 舞台が分かる、スマホ画面幅（全角15〜18文字以内）に収まるシンプルなテキスト見取り図を "mapText" に出力すること。
+【スコア制（得点設計）】
+- 勝敗とやり込みが分かるように、以下の得点ルールを基本にシナリオ独自の "scoreRules" を設定すること。
+  - 犯人逃げ切り：+10点
+  - 無実の犯人投票的中：+5点
+  - 自分のサブミッション達成：+3点
+  - アクションフェイズでの特殊条件達成：+2点（内容に応じて調整OK）
 
 【投票後のアクションフェイズ（グループSNE風・半自動）】
 - このフェイズは**投票終了後**に発生する。そのため「犯人だと疑われやすくなる」「投票のリスクが高まる」といった**投票前の前提になる効果は禁止**。
 - 投票結果がどうであっても意味のあるアクション（例：サブミッションの達成・妨害、他キャラを共犯／身代わりに仕立て上げる、捕まっても脱出・逃亡する、秘密の品を持ち出す／封印する）を各キャラに2〜3個ずつ（必ず「何もしない（見守る）」も含めて）用意すること。
 - 各キャラの "specialActions" に、2〜3個の行動候補をオブジェクト形式で入れること（必ず「何もしない（見守る）」も含める）。
 - 各アクションには、プログラムの固定ルールに縛られない自由な "effect"（発動条件・成功／失敗テキスト）を書くこと。
+
+【地図（見取り図）ルール】
+- 舞台が分かる、スマホ画面幅（全角15〜18文字以内）に収まるシンプルなテキスト見取り図を "mapText" に出力すること。
+- あわせて "mapImagePrompt" に、真上からの2D正投影・窓は外壁内の2本線のみ（カーテン・ガラス面・床に倒れた窓は禁止）・ネタバレなしの英語プロンプトを出力すること。
 
 【その他のルール】
 - 視覚パズル（暗号表・地図の配置）は禁止。すべてテキストの論理で解けること。
@@ -1221,10 +1273,16 @@ function copyScenarioPrompt() {
   "playMinutes": ${selectedMinutes},
   "ticketsPerPlayer": ${spec.tickets},
   "catchphrase": "30文字以内のキャッチコピー（ネタバレなし）",
-  "intro": "全員に表示する共通導入",
+  "intro": "全員に表示する共通導入（しっかり臨場感のある文章で）",
   "mapText": "┌─────┬─────┐\\n│書斎 │廊下 │\\n└─────┴─────┘",
   "mapImagePrompt": "Strictly flat 2D orthographic top-down architectural floor plan of the setting, zero perspective, no 3D walls. Windows drawn ONLY as thin double lines embedded inside exterior walls (no glass panes, no curtains, no windows on the floor). Minimalist board game map style, rooms labeled clearly in Japanese matching mapText. No blood, no dead bodies, no spoilers.",
   "actionPhaseGuide": "投票が終了しました。各自、最後の秘密アクションを1つ選んで確定してください。",
+  "scoreRules": {
+    "culpritEscape": 10,
+    "innocentCorrectVote": 5,
+    "subMission": 3,
+    "specialAction": 2
+  },
   "phases": [
     { "name": "Phase 1: 導入・HO読み込み", "minutes": 5, "guide": "読み上げ案内文" }
   ],
@@ -1234,11 +1292,12 @@ function copyScenarioPrompt() {
       "name": "キャラ名",
       "profile": "年齢・性別・職業",
       "role": "犯人 または 無実",
-      "secret": "秘密の背景・行動記録",
+      "relations": "・〇〇への印象・関わり\\n・△△への印象・関わり",
+      "secret": "秘密の背景・行動記録（${richHoLen}程度）",
       "mission": "勝利条件・サブミッション",
       "initialInfo": "初期所持情報",
       "specialActions": [
-        { "label": "逃亡を試みる", "needsTarget": false, "effect": "見張りが自分に向けられていなければ逃亡成功" },
+        { "label": "裏口から逃亡する", "needsTarget": false, "effect": "見張りが自分に向けられていなければ逃亡成功" },
         { "label": "何もしない（見守る）", "needsTarget": false, "effect": "特に何も起きない" }
       ]
     }
@@ -1256,7 +1315,7 @@ function copyScenarioPrompt() {
 `.trim();
 
   navigator.clipboard?.writeText(prompt).then(() => {
-    toast("アクションフェイズ対応プロンプトをコピーしました！");
+    toast("新ギミック・スコア制対応プロンプトをコピーしました！");
   }).catch(() => {
     prompt("以下をコピーしてGeminiに貼り付けてください", prompt);
   });
@@ -1681,6 +1740,10 @@ function renderHO() {
   document.getElementById("hoSecret").textContent = me.secret;
   document.getElementById("hoMission").textContent = me.mission;
   document.getElementById("hoInitial").textContent = me.initialInfo;
+  const relEl = document.getElementById("hoRelations");
+  if (relEl) {
+    relEl.textContent = me.relations || "（特記事項なし）";
+  }
 }
 function memoKey() { return `madamys_memo_${state.roomId}_${state.myCharId}`; }
 function loadPersonalMemo() {
@@ -2208,6 +2271,84 @@ function renderTruth() {
   document.getElementById("truthEscaped").textContent = t.endingEscaped || "";
   document.getElementById("truthContent").classList.toggle("hidden", !state.truthRevealed);
   document.getElementById("btnRevealTruth").textContent = state.truthRevealed ? "解禁済み" : "一斉解禁";
+  renderScoreBoard();
+}
+function renderScoreBoard() {
+  const area = document.getElementById("scoreBoardArea");
+  if (!area || !state.scenario) return;
+  const rules = state.scenario.scoreRules || {
+    culpritEscape: 10,
+    innocentCorrectVote: 5,
+    subMission: 3,
+    specialAction: 2
+  };
+  const chars = state.scenario.characters || [];
+  const culprit = chars.find(c => (c.role || "").includes("犯人"));
+  const votes = state.votes || {};
+
+  // 再描画でチェックが消えないよう現在のチェック状態を退避
+  const prevChecked = new Set(
+    [...area.querySelectorAll('input[type="checkbox"]:checked')].map(cb => cb.dataset.char + "|" + cb.dataset.pts)
+  );
+
+  // 最多得票者を判定
+  const counts = {};
+  Object.values(votes).forEach(t => { counts[t] = (counts[t] || 0) + 1; });
+  const maxVotes = Object.values(counts).length ? Math.max(...Object.values(counts)) : 0;
+  const topIds = Object.keys(counts).filter(k => counts[k] === maxVotes);
+  const culpritArrested = culprit && topIds.includes(culprit.id) && topIds.length === 1;
+
+  area.innerHTML = chars.map(c => {
+    const isCulprit = (c.role || "").includes("犯人");
+    let autoScore = 0;
+    let autoLabel = "";
+    if (isCulprit) {
+      if (!culpritArrested && maxVotes > 0) {
+        autoScore = rules.culpritEscape;
+        autoLabel = `逃げ切り +${rules.culpritEscape}`;
+      } else {
+        autoLabel = "逮捕 0";
+      }
+    } else {
+      if (culprit && votes[c.id] === culprit.id) {
+        autoScore = rules.innocentCorrectVote;
+        autoLabel = `犯人的中 +${rules.innocentCorrectVote}`;
+      } else {
+        autoLabel = "投票外れ 0";
+      }
+    }
+    const subChecked = prevChecked.has(c.id + "|" + rules.subMission);
+    const actChecked = prevChecked.has(c.id + "|" + rules.specialAction);
+    const initTotal = autoScore + (subChecked ? rules.subMission : 0) + (actChecked ? rules.specialAction : 0);
+    return `
+      <div class="card" style="background:var(--card-2); padding:10px; margin-bottom:8px;">
+        <div class="row">
+          <strong>${getCharName(c.id)}</strong>
+          <span class="badge ${isCulprit ? "culprit" : "innocent"}">${autoLabel}</span>
+        </div>
+        <div style="margin-top:6px; font-size:13px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+          <label style="display:inline-flex; align-items:center; gap:4px; margin:0; color:var(--text);">
+            <input type="checkbox" style="width:auto;" data-char="${c.id}" data-pts="${rules.subMission}" ${subChecked ? "checked" : ""} onchange="recalcScore('${c.id}', ${autoScore})" />
+            サブ達成 (+${rules.subMission})
+          </label>
+          <label style="display:inline-flex; align-items:center; gap:4px; margin:0; color:var(--text);">
+            <input type="checkbox" style="width:auto;" data-char="${c.id}" data-pts="${rules.specialAction}" ${actChecked ? "checked" : ""} onchange="recalcScore('${c.id}', ${autoScore})" />
+            アクション成功 (+${rules.specialAction})
+          </label>
+          <strong style="margin-left:auto; color:var(--gold);">合計：<span id="scoreTotal_${c.id}">${initTotal}</span>点</strong>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function recalcScore(charId, autoScore) {
+  let total = autoScore;
+  document.querySelectorAll(`input[type="checkbox"][data-char="${charId}"]:checked`).forEach(cb => {
+    total += Number(cb.dataset.pts || 0);
+  });
+  const el = document.getElementById(`scoreTotal_${charId}`);
+  if (el) el.textContent = total;
 }
 
 // マスター救済ツール
