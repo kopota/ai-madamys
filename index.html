@@ -626,6 +626,7 @@
           <span>🎫 あなたの残り調査回数</span>
           <span id="ticketCountLabel" style="color:var(--gold); font-size:18px;">0 / 0</span>
         </div>
+        <div id="phaseTicketLabel" class="muted hidden" style="text-align:right; font-size:12px; margin-top:2px;"></div>
         <div class="sub-tabs">
           <button id="evTabField" class="active" onclick="switchEvTab('field')">山札・場</button>
           <button id="evTabMine" onclick="switchEvTab('mine')">自分の手札 (<span id="myCardCount">0</span>)</button>
@@ -875,6 +876,8 @@ let state = {
   playerNames: {},
   ticketsMax: 2,
   ticketsUsed: {},
+  phaseTicketsUsed: {},
+  phaseTicketsPhase: 0,
   tradeOffers: [],
   chats: [],
   inPersonPairs: [],
@@ -1051,6 +1054,8 @@ function subscribeRoom(roomId) {
     state.playerNames = data.playerNames || {};
     state.ticketsMax = data.ticketsMax ?? 2;
     state.ticketsUsed = data.ticketsUsed || {};
+    state.phaseTicketsUsed = data.phaseTicketsUsed || {};
+    state.phaseTicketsPhase = data.phaseTicketsPhase ?? 0;
     state.tradeOffers = data.tradeOffers || [];
     state.chats = data.chats || [];
     state.inPersonPairs = data.inPersonPairs || [];
@@ -1337,7 +1342,7 @@ function copyScenarioPrompt() {
 この下にある【シナリオJSON】を徹底的に精査し、論理破綻やノイズをすべて修正した【修正済み完全版JSONのみ】を出力してください。
 ※ネタバレ防止のため、JSONの最初と最後に全角スペースのみの行を30行以上入れてください。解説・修正理由・挨拶は一切書かず、最後に「✅ 校閲完了」とだけ1行書いてください。
 
-【必ずチェック＆修正する9項目】
+【必ずチェック＆修正する10項目】
 1. AIの独り言・推敲跡（「いや、待て」「――違う！」等）の削除
 2. 全員の行動時刻・物音・メモ・スマホ履歴のタイムライン矛盾修正
 3. 密室・施錠トリック（使う場合のみ：誰が・いつ・どの鍵で閉めたか）の統一
@@ -1347,6 +1352,7 @@ function copyScenarioPrompt() {
 7. phasesのname・guideに、中盤で起きるイベント（記憶復活・立場変化・特定カード名など）のネタバレが書かれていれば、抽象的な案内文に書き換えること
 8. 議論の衝突チェック：全員が正直に話しただけで犯人がすぐ絞れてしまう場合は、無実のキャラにも「突っ込みたくなる怪しい行動・隠し事」を補強し、犯人には「議論で使える具体的な言い訳（カバーストーリー）」を書き足すこと
 9. 納得感・王道チェック：テーマやギミックを無理に曲解したり、不必要に複雑化させて納得感を損なっていないか確認し、違和感があれば真っ直ぐ分かりやすい展開に整えること
+10. キャラクター名のマンネリ・世界観チェック：登場人物の名前が「佐藤・鈴木・高橋・田中・健太・美咲」などのありきたりなテンプレ名になっていたり、舞台や雰囲気とズレていたりする場合は、ストーリーに合う名前または共通のテーマで統一感のあるネーミング（例：東西南北・季節・色・花・星・数字など）へ変更すること。名前を変更した際は、relations・secret・initialInfo・specialActions・evidenceCards・truth 内のすべての表記も漏れなく一括置換すること。
 ---
 
 2. 次に、**全角スペースのみの行を30行以上** 入れる。
@@ -1396,6 +1402,12 @@ ${gimmickSection}
 7. **人数バランスと共犯の成立条件**：3人プレイで「共犯」を入れる場合、単純な多数決（2票 vs 1票）で無実が詰む構造は禁止。囚人のジレンマ（裏切り特典）、投票対象の変更、無実への切り札付与のいずれかを必ず組み込むこと。
 8. **ギミックの形骸化禁止**：記憶喪失なら最初からHOで全部思い出させない。特殊能力ならトリックと証拠の矛盾に直接絡ませる。
 
+【証拠の段階解禁・フェイズごとの調査制限（必要な場合のみ採用）】
+- 通常の短いシナリオや自由に調査させたい構成では、無理に制限を入れず "phaseTicketLimit": 0 にし、各カードの "unlockPhase" も省略すること。
+- **「中盤で新しい証拠が追加される展開」や「序盤に全部めくり尽くされると困る構成」がストーリー上必要なときのみ**、以下を任意で採用すること：
+  ・"phaseTicketLimit": 1（1フェイズに1人1回まで等）を設定する。
+  ・中盤から出したい証拠カードだけに "unlockPhase": 3（該当フェイズ番号）を付ける。
+
 【条件】
 - テーマ: ${theme}
 - 人数: ${count}人
@@ -1425,6 +1437,7 @@ ${gimmickSection}
   "difficulty": "${selectedDiff}",
   "playMinutes": ${selectedMinutes},
   "ticketsPerPlayer": ${spec.tickets},
+  "phaseTicketLimit": 0,
   "catchphrase": "30文字以内のキャッチコピー（ネタバレ・ギミック名なし）",
   "intro": "全員に表示する共通導入（世界観・前提ルールを明記し、臨場感のある文章で）",
   "mapText": "不要な場合は空文字 \"\"。必要な場合のみ ┌─────┬─────┐\\n│書斎 │廊下 │\\n└─────┴─────┘",
@@ -1491,6 +1504,8 @@ async function createAndUploadRoom(scenarioObj) {
     playerNames: {},
     ticketsMax,
     ticketsUsed: {},
+    phaseTicketsUsed: {},
+    phaseTicketsPhase: 0,
     tradeOffers: [],
     chats: [],
     inPersonPairs: [],
@@ -1870,8 +1885,11 @@ function nextPhase() {
     state.phaseIndex = nextIdx;
     state.timerEndsAt = null;
     state.timerPausedSec = sec;
+    state.phaseTicketsUsed = {};
+    state.phaseTicketsPhase = nextIdx;
     renderPhase();
-    saveRoomToCloud({ phaseIndex: nextIdx, timerEndsAt: null, timerPausedSec: sec });
+    renderEvidence();
+    saveRoomToCloud({ phaseIndex: nextIdx, timerEndsAt: null, timerPausedSec: sec, phaseTicketsUsed: {}, phaseTicketsPhase: nextIdx });
   }
 }
 function prevPhase() {
@@ -1881,8 +1899,11 @@ function prevPhase() {
     state.phaseIndex = prevIdx;
     state.timerEndsAt = null;
     state.timerPausedSec = sec;
+    state.phaseTicketsUsed = {};
+    state.phaseTicketsPhase = prevIdx;
     renderPhase();
-    saveRoomToCloud({ phaseIndex: prevIdx, timerEndsAt: null, timerPausedSec: sec });
+    renderEvidence();
+    saveRoomToCloud({ phaseIndex: prevIdx, timerEndsAt: null, timerPausedSec: sec, phaseTicketsUsed: {}, phaseTicketsPhase: prevIdx });
   }
 }
 function timerStart() {
@@ -1951,6 +1972,20 @@ function pushLog(text) {
   saveRoomToCloud({ logs: firebase.firestore.FieldValue.arrayUnion(entry) });
 }
 
+function getPhaseTicketLimit() {
+  const n = Number(state.scenario?.phaseTicketLimit);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+function getPhaseTicketsUsedMine() {
+  if ((state.phaseTicketsPhase ?? 0) !== state.phaseIndex) return 0;
+  return state.phaseTicketsUsed?.[state.myCharId] || 0;
+}
+function isCardLocked(c) {
+  const up = Number(c?.unlockPhase);
+  // unlockPhase は1始まりのフェイズ番号。現在フェイズ番号(state.phaseIndex+1)未満なら未解禁
+  return Number.isFinite(up) && up > 0 && up > state.phaseIndex + 1;
+}
+
 function renderEvidence() {
   const cards = state.scenario.evidenceCards || [];
   const locs = state.cardLocations || {};
@@ -1962,6 +1997,14 @@ function renderEvidence() {
   const used = state.ticketsUsed[state.myCharId] || 0;
   const remaining = Math.max(0, state.ticketsMax - used);
   document.getElementById("ticketCountLabel").textContent = `${remaining} / ${state.ticketsMax}`;
+  const phaseLimit = getPhaseTicketLimit();
+  const phaseUsedMine = getPhaseTicketsUsedMine();
+  const phaseRemaining = phaseLimit > 0 ? Math.max(0, phaseLimit - phaseUsedMine) : Infinity;
+  const ptLabel = document.getElementById("phaseTicketLabel");
+  if (ptLabel) {
+    ptLabel.classList.toggle("hidden", phaseLimit <= 0);
+    if (phaseLimit > 0) ptLabel.textContent = `このフェイズの残り調査：${phaseRemaining} / ${phaseLimit}回`;
+  }
 
   const incArea = document.getElementById("incomingTradesArea");
   incArea.innerHTML = "";
@@ -1992,10 +2035,22 @@ function renderEvidence() {
       const loc = locs[c.id] || "field";
       if (loc === "public") return;
       const isField = loc === "field";
+      const locked = isField && isCardLocked(c);
       const el = document.createElement("div");
       el.className = "card";
       el.style.background = "var(--card-2)";
-      el.innerHTML = `
+      if (locked) el.style.opacity = "0.55";
+      const canDraw = remaining > 0 && phaseRemaining > 0;
+      const drawLabel = remaining <= 0 ? "回数0" : phaseRemaining <= 0 ? "このフェイズは上限" : "引く（1回消費）";
+      el.innerHTML = locked ? `
+        <div class="row">
+          <div>
+            <span class="badge">🔒 未解禁</span>
+            <div style="margin-top:4px;"><strong>🔒 Phase ${Math.floor(Number(c.unlockPhase))} で解禁</strong></div>
+          </div>
+          <button class="btn small" disabled>🔒</button>
+        </div>
+      ` : `
         <div class="row">
           <div>
             <span class="badge">${c.category}</span>
@@ -2003,7 +2058,7 @@ function renderEvidence() {
             <div style="margin-top:4px;"><strong>${c.title}</strong></div>
           </div>
           ${isField
-            ? `<button class="btn small" ${remaining <= 0 ? "disabled" : ""} onclick="drawCard('${c.id}')">${remaining <= 0 ? "回数0" : "引く（1回消費）"}</button>`
+            ? `<button class="btn small" ${canDraw ? "" : "disabled"} onclick="drawCard('${c.id}')">${drawLabel}</button>`
             : `<span class="badge mine">${loc === state.myCharId ? "あなた所持" : getCharName(loc) + "所持"}</span>`
           }
         </div>
@@ -2067,16 +2122,35 @@ function renderEvidence() {
 }
 
 function drawCard(id) {
+  const card = (state.scenario.evidenceCards || []).find(c => c.id === id);
+  if (card && isCardLocked(card)) { toast(`🔒 このカードは Phase ${Math.floor(Number(card.unlockPhase))} で解禁されます`); return; }
   const used = state.ticketsUsed[state.myCharId] || 0;
   if (used >= state.ticketsMax) { toast("調査回数が残っていません"); return; }
+  const phaseLimit = getPhaseTicketLimit();
+  const phaseUsedMine = getPhaseTicketsUsedMine();
+  if (phaseLimit > 0 && phaseUsedMine >= phaseLimit) { toast("このフェイズの調査回数は上限です。次のフェイズでまた引けます"); return; }
   const nextUsed = used + 1;
   state.cardLocations[id] = state.myCharId;
   state.ticketsUsed[state.myCharId] = nextUsed;
   openCardIds.add(id);
-  saveRoomToCloud({
+  const updates = {
     [`cardLocations.${id}`]: state.myCharId,
     [`ticketsUsed.${state.myCharId}`]: nextUsed
-  });
+  };
+  if (phaseLimit > 0) {
+    const nextPhaseUsed = phaseUsedMine + 1;
+    if ((state.phaseTicketsPhase ?? 0) !== state.phaseIndex) {
+      // フェイズが変わっていたら全員分をリセットしてから自分の分を入れる
+      state.phaseTicketsUsed = { [state.myCharId]: nextPhaseUsed };
+      state.phaseTicketsPhase = state.phaseIndex;
+      updates.phaseTicketsUsed = state.phaseTicketsUsed;
+      updates.phaseTicketsPhase = state.phaseIndex;
+    } else {
+      state.phaseTicketsUsed[state.myCharId] = nextPhaseUsed;
+      updates[`phaseTicketsUsed.${state.myCharId}`] = nextPhaseUsed;
+    }
+  }
+  saveRoomToCloud(updates);
   pushLog(`${getCharName(state.myCharId)} が『${getCardName(id)}』を調査しました`);
   toast("カードを引きました（残り" + (state.ticketsMax - nextUsed) + "回）");
 }
