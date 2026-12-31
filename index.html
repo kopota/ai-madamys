@@ -216,6 +216,55 @@
       padding: 18px; width: 100%; max-width: 420px; max-height: 85vh; overflow-y: auto;
     }
     .action-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .progress-panel {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-top: 12px;
+      font-size: 13px;
+    }
+    .progress-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--gold);
+    }
+    .progress-step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0;
+      color: var(--muted);
+    }
+    .progress-step.active { color: var(--text); font-weight: 700; }
+    .progress-step.done { color: var(--ok); }
+    .error-box {
+      background: rgba(225, 29, 72, 0.16);
+      border: 1px solid var(--accent);
+      color: #fecdd3;
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 10px;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .diag-box {
+      background: #141824;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 220px;
+      overflow-y: auto;
+    }
   </style>
 </head>
 <body>
@@ -315,6 +364,23 @@
       <div class="scale-box" id="scalePreview"></div>
 
       <button class="btn" id="btnGenAI" onclick="createRoomWithAI()">✨ Geminiでシナリオ生成して部屋作成</button>
+      <div id="genProgressPanel" class="progress-panel hidden">
+        <div class="progress-head">
+          <span id="genStatusText">⏳ シナリオを生成しています…</span>
+          <span id="genElapsedText">0秒</span>
+        </div>
+        <div id="progStep1" class="progress-step">○ 1. API接続・リクエスト送信</div>
+        <div id="progStep2" class="progress-step">○ 2. 事件の骨格・トリックを設計</div>
+        <div id="progStep3" class="progress-step">○ 3. キャラ設定・秘密（HO）を構築</div>
+        <div id="progStep4" class="progress-step">○ 4. 証拠カード・進行表を整理</div>
+        <div id="progStep5" class="progress-step">○ 5. データ検証・部屋の作成</div>
+      </div>
+      <div id="genErrorBox" class="error-box hidden"></div>
+      <div class="row" style="margin-top:8px;">
+        <button type="button" class="btn secondary small" onclick="runApiDiagnostics()">🩺 API接続・モデル一覧を診断</button>
+        <button type="button" class="btn secondary small" onclick="copyDiagLog()">📋 診断ログをコピー</button>
+      </div>
+      <div id="diagBox" class="diag-box hidden"></div>
       <button class="btn secondary" onclick="createRoomWithSample()">📚 サンプルストーリーですぐ始める（4人用）</button>
     </div>
 
@@ -669,6 +735,33 @@ function createRoomWithSample() {
   toast("サンプルストーリーで部屋を作成しました！");
 }
 
+let genElapsedTimer = null;
+let genStepTimers = [];
+
+function resetGenProgress() {
+  if (genElapsedTimer) clearInterval(genElapsedTimer);
+  genStepTimers.forEach(t => clearTimeout(t));
+  genStepTimers = [];
+  document.getElementById("genErrorBox").classList.add("hidden");
+  document.getElementById("genErrorBox").textContent = "";
+}
+
+function setProgStep(stepNum, status) {
+  const el = document.getElementById("progStep" + stepNum);
+  if (!el) return;
+  el.classList.remove("active", "done");
+  const label = el.textContent.replace(/^[○⏳✅]\s*/, "");
+  if (status === "active") {
+    el.classList.add("active");
+    el.textContent = "⏳ " + label;
+  } else if (status === "done") {
+    el.classList.add("done");
+    el.textContent = "✅ " + label;
+  } else {
+    el.textContent = "○ " + label;
+  }
+}
+
 async function createRoomWithAI() {
   if (!verifyMasterPass()) return;
   const apiKey = document.getElementById("geminiKey").value.trim();
@@ -686,8 +779,31 @@ async function createRoomWithAI() {
     : "2ステップ以上の証言・証拠の組み合わせで矛盾が崩れるバランスにする。";
 
   const btn = document.getElementById("btnGenAI");
+  const panel = document.getElementById("genProgressPanel");
+  const errBox = document.getElementById("genErrorBox");
+  const elapsedEl = document.getElementById("genElapsedText");
+  const statusEl = document.getElementById("genStatusText");
+
+  resetGenProgress();
+  panel.classList.remove("hidden");
+  [1, 2, 3, 4, 5].forEach(n => setProgStep(n, "idle"));
+  setProgStep(1, "active");
+  statusEl.textContent = "⏳ Geminiに接続中…";
+  elapsedEl.textContent = "0秒";
+
+  const startMs = Date.now();
+  genElapsedTimer = setInterval(() => {
+    const sec = Math.floor((Date.now() - startMs) / 1000);
+    elapsedEl.textContent = `${sec}秒`;
+  }, 500);
+
+  // 応答待ちの間、ネタバレなしで想定フェーズを表示
+  genStepTimers.push(setTimeout(() => { setProgStep(1, "done"); setProgStep(2, "active"); statusEl.textContent = "⏳ 事件の骨格・トリックを設計中…"; }, 1800));
+  genStepTimers.push(setTimeout(() => { setProgStep(2, "done"); setProgStep(3, "active"); statusEl.textContent = "⏳ キャラ設定・秘密（HO）を構築中…"; }, 5500));
+  genStepTimers.push(setTimeout(() => { setProgStep(3, "done"); setProgStep(4, "active"); statusEl.textContent = "⏳ 証拠カード・進行表を整理中…"; }, 10500));
+
   btn.disabled = true;
-  btn.textContent = "⏳ Geminiがシナリオを執筆中…";
+  btn.textContent = "⏳ シナリオ生成中…";
 
   const prompt = `
 あなたは複数人用マーダーミステリー（GMレス形式）のシナリオライターです。
@@ -704,7 +820,7 @@ async function createRoomWithAI() {
 - 視覚パズル（暗号表・地図の配置）は禁止。すべてテキストの論理で解けること。
 - evidenceCardsのcategoryは必ず「死体・現場」「場・エリア」「人物・所持品」「アイテム」のいずれかにする。
 - 全員に「知られたくない秘密」と「サブミッション」を持たせること。
-- 必ず以下のJSON構造のみを出力すること。
+- 必ず以下のJSON構造のみを出力すること（Markdownの\`\`\`は不要）。
 
 {
   "title": "作品タイトル",
@@ -738,25 +854,48 @@ async function createRoomWithAI() {
 }
 `.trim();
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 60000); // 60秒でタイムアウト
+
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: { responseMimeType: "application/json", temperature: 0.9 }
         })
       }
     );
+    clearTimeout(timeoutId);
+
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`APIエラー (${res.status}): ${errText.slice(0, 120)}`);
+      throw new Error(`HTTP ${res.status}: ${errText.slice(0, 300)}`);
     }
+
+    genStepTimers.forEach(t => clearTimeout(t));
+    [1, 2, 3, 4].forEach(n => setProgStep(n, "done"));
+    setProgStep(5, "active");
+    statusEl.textContent = "⏳ データ検証・部屋を作成中…";
+
     const data = await res.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    if (!raw) throw new Error("AIからの返信が空でした");
+
+    // ```json ... ``` の自動除去
+    raw = raw.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
     const parsed = JSON.parse(raw);
+
+    if (!parsed.title || !Array.isArray(parsed.characters) || !Array.isArray(parsed.evidenceCards)) {
+      throw new Error("生成されたJSONに必要な項目が足りません");
+    }
+
+    setProgStep(5, "done");
+    statusEl.textContent = "✅ 完了！ロビーへ移動します";
 
     state.roomId = generateRoomId();
     state.role = "master";
@@ -772,11 +911,109 @@ async function createRoomWithAI() {
     enterLobby();
     toast("AIシナリオを生成しました！");
   } catch (err) {
-    toast("生成失敗: " + err.message);
+    clearTimeout(timeoutId);
+    genStepTimers.forEach(t => clearTimeout(t));
+    statusEl.textContent = "❌ 生成に失敗しました";
+
+    const statusMatch = String(err.message).match(/HTTP\s+(\d{3})/);
+    const httpStatus = statusMatch ? Number(statusMatch[1]) : 0;
+    const guide = explainApiError(httpStatus, err.message, err.name);
+
+    errBox.classList.remove("hidden");
+    errBox.textContent = guide + "\n\n[生エラー]\n" + err.message;
+    showDiagLog(
+      "=== 生成エラーログ ===\n" +
+      "時刻: " + new Date().toLocaleString("ja-JP") + "\n" +
+      "モデルID: " + MODEL_NAME + "\n" +
+      "エラー種別: " + (err.name || "Error") + "\n" +
+      guide + "\n\n[詳細]\n" + err.message
+    );
   } finally {
+    if (genElapsedTimer) clearInterval(genElapsedTimer);
     btn.disabled = false;
     btn.textContent = "✨ Geminiでシナリオ生成して部屋作成";
   }
+}
+
+let lastDiagText = "";
+
+function explainApiError(status, rawDetail, errName) {
+  if (errName === "AbortError") {
+    return "【原因の候補】60秒以内に応答が返りませんでした（通信タイムアウト）。\n・スマホの回線が不安定か、プレイ時間（文字量）が多すぎて生成に時間がかかっています。";
+  }
+  if (status === 400) {
+    return "【原因の候補】HTTP 400（リクエスト不正）\n・APIキーのコピー漏れ・余分な空白があるか、モデル側が指定のパラメータ（responseMimeType等）を受け付けていません。";
+  }
+  if (status === 401 || status === 403) {
+    return "【原因の候補】HTTP " + status + "（認証・権限エラー）\n・APIキーが無効、またはGoogle AI Studio側でリファラー/API制限に引っかかっています。";
+  }
+  if (status === 404) {
+    return "【原因の候補】HTTP 404（モデルまたはURLが存在しません）\n・指定しているモデルID（現在: " + MODEL_NAME + "）がこのAPIキー・バージョン（v1beta）で見つかりません。\n→ 下の「🩺 API接続・モデル一覧を診断」を押して、使えるモデルIDを確認してください。";
+  }
+  if (status === 429) {
+    return "【原因の候補】HTTP 429（利用制限・クォータ超過）\n・無料枠の1分あたり／1日あたりのリクエスト上限に達しました。少し待ってから再試行してください。";
+  }
+  return "【原因の詳細】\n" + (rawDetail || "不明なエラー（通信切断・CORS・JSON解析失敗の可能性）");
+}
+
+function showDiagLog(text) {
+  lastDiagText = text;
+  const box = document.getElementById("diagBox");
+  box.classList.remove("hidden");
+  box.textContent = text;
+}
+
+function copyDiagLog() {
+  if (!lastDiagText) {
+    toast("コピーする診断ログがありません");
+    return;
+  }
+  navigator.clipboard?.writeText(lastDiagText);
+  toast("診断ログをコピーしました");
+}
+
+async function runApiDiagnostics() {
+  const apiKey = document.getElementById("geminiKey").value.trim();
+  const lines = [];
+  lines.push("=== API診断ログ ===");
+  lines.push("時刻: " + new Date().toLocaleString("ja-JP"));
+  lines.push("設定中のモデルID: " + MODEL_NAME);
+  lines.push("APIキー入力: " + (apiKey ? `あり（長さ ${apiKey.length} 文字 / 先頭 ${apiKey.slice(0, 6)}...）` : "なし"));
+
+  if (!apiKey) {
+    lines.push("結果: APIキーが未入力のため診断を中断しました。");
+    showDiagLog(lines.join("\n"));
+    return;
+  }
+
+  // v1beta と v1 の両方で /models を取得して利用可能なモデルを確認
+  for (const ver of ["v1beta", "v1"]) {
+    lines.push(`\n--- ${ver}/models チェック ---`);
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/${ver}/models`, {
+        method: "GET",
+        headers: { "x-goog-api-key": apiKey }
+      });
+      lines.push(`HTTPステータス: ${res.status}`);
+      if (!res.ok) {
+        const errText = await res.text();
+        lines.push("エラー本文: " + errText.slice(0, 300));
+        continue;
+      }
+      const data = await res.json();
+      const models = (data.models || [])
+        .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+        .map(m => m.name.replace(/^models\//, ""));
+      lines.push(`generateContent対応モデル (${models.length}件):`);
+      lines.push(models.slice(0, 20).join(", ") || "（なし）");
+      lines.push(`設定中の "${MODEL_NAME}" が含まれるか: ${models.includes(MODEL_NAME) ? "✅ はい" : "❌ いいえ"}`);
+    } catch (e) {
+      lines.push("通信エラー: " + e.message);
+    }
+  }
+
+  showDiagLog(lines.join("\n"));
+  toast("API診断が完了しました");
 }
 
 function joinRoomByInput() {
