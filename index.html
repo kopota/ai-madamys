@@ -448,7 +448,7 @@
 
     <div class="card">
       <h2>🎭 マスター（部屋作成）</h2>
-      <p class="muted">Geminiアプリで作ったJSONを貼り付けてオンライン部屋を作成します。</p>
+      <p class="muted">①のプロンプトをメルトに渡し、出力全体をコピーして②を押すとオンライン部屋を作成します。</p>
       <label>マスターパスワード</label>
       <input type="password" id="masterPass" placeholder="パスワードを入力" />
 
@@ -487,10 +487,8 @@
       <div class="scale-box" id="scalePreview"></div>
 
 
-      <button type="button" class="btn blue" onclick="copyScenarioPrompt()">① Gemini用プロンプトをコピー（ネタバレ防止付）</button>
-      <label>② Geminiが出力したJSONをここに貼り付け</label>
-      <textarea id="importJsonInput" rows="4" placeholder='{ "title": "...", "characters": [...], "evidenceCards": [...] }'></textarea>
-      <button type="button" class="btn ok" onclick="createRoomFromJson()">🚀 このJSONで部屋を作成する</button>
+      <button type="button" class="btn blue" onclick="copyMeltPrompt()">① メルト用プロンプトをコピー（生成→2回チェック→自動準備）</button>
+      <button type="button" class="btn ok" onclick="createRoomOneClick()">🚀 メルトの出力を読み込んで部屋を作成する（入力不要）</button>
       <button type="button" class="btn secondary" onclick="createRoomWithSample()">📚 サンプルストーリーですぐ始める（4人用）</button>
     </div>
 
@@ -951,7 +949,7 @@ function setPlayTime(val) {
   onTimeSlider(val);
 }
 function updateScalePreview() {
-  const count = Number(document.getElementById("genCount").value) || 4;
+  const count = Number(document.getElementById("genCount")?.value) || 4;
   const spec = getScaleSpecs(selectedMinutes, count);
   document.getElementById("scalePreview").innerHTML =
     `<strong>${selectedMinutes}分（${spec.label}）・${selectedDiff}・${count}人</strong><br>` +
@@ -968,13 +966,20 @@ function initCardLocations(scenario) {
   (scenario.evidenceCards || []).forEach(c => { map[c.id] = "field"; });
   return map;
 }
-function extractJsonObject(rawText) {
-  let text = String(rawText || "").trim();
-  text = text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/i, "").trim();
-  const first = text.indexOf("{");
-  const last = text.lastIndexOf("}");
-  if (first !== -1 && last !== -1 && last > first) text = text.slice(first, last + 1);
-  return JSON.parse(text);
+// テキスト内（全角スペース30行や```json囲み含む）からJSONオブジェクトを安全に抽出
+function extractJsonFromMeltText(text) {
+  const cleaned = String(text || "").replace(/```json/gi, "").replace(/```/g, "").trim();
+  const firstBrace = cleaned.indexOf("{");
+  const lastBrace = cleaned.lastIndexOf("}");
+  if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) return null;
+
+  const jsonCandidate = cleaned.slice(firstBrace, lastBrace + 1);
+  try {
+    return JSON.parse(jsonCandidate);
+  } catch (e) {
+    console.error("JSON parse failed:", e);
+    return null;
+  }
 }
 
 // JSONの自動検証・ID重複修復・証拠枚数と調査回数の整合補正
@@ -1324,8 +1329,8 @@ function verifyMasterPass() {
 
 // プロンプトコピー（アクションフェイズ・あなた統一・見取り図・証拠数整合・ネタバレ防止空白）
 
-function copyScenarioPrompt() {
-  const rawTheme = document.getElementById("genTheme").value.trim();
+function copyMeltPrompt() {
+  const rawTheme = (document.getElementById("genTheme")?.value || "").trim();
   const theme = rawTheme || "完全おまかせ（定番の洋館に限らず、ユニークで魅力的な舞台・世界観を自由に考案すること）";
   const count = Number(document.getElementById("genCount").value) || 4;
   const spec = getScaleSpecs(selectedMinutes, count);
@@ -1468,43 +1473,46 @@ function copyScenarioPrompt() {
     : "1,200〜1,800文字";
 
   const prompt = `
-あなたは複数人用マーダーミステリー（GMレス形式）のプロのシナリオライター兼ゲームデザイナーです。
-以下の設計原則と条件に従い、スマホ画面だけで遊びきれる完全なシナリオを **JSON形式のみ** で出力してください。
+メルト（Muse AI）への自律実行指示です。
+あなたはGMレス・マーダーミステリー制作のプロデューサーです。
+以下の**【3ステップ】**をあなた自身の内部処理で完結させ、**私（ユーザー）にネタバレを一切見せずに**最終JSONだけを返してください。
 
-【内部設計プロセス：逆算構築の徹底（出力には書かず思考内で実行）】
-① 世界観の制約・人数数理（同票ルール含む）を確定
-② 真のタイムライン（分単位のマスターログ）と核心トリックを確定
-③ 重要な真実ごとに独立した2〜3つの手がかりルート（スリー・クルー・ルール）を配置
-④ 全員の利害対立マトリクス（孤立キャラ・全オープン作業化の防止）を確定
-⑤ 最後に各PCの主観HO（カバーストーリー・他者への印象）と証拠カードへ落とし込む
+================================================================
+■ メルトが実行する3ステップ（厳守）
+================================================================
+【STEP 1：Geminiでシナリオ第1稿を生成】
+下記の設計原則・条件・JSONスキーマに従い、シナリオJSONの第1稿を生成する。
 
-【ネタバレ防止＆2回目用プロンプト自動出力ルール（厳守）】
-私はこのシナリオをプレイヤーとして遊ぶため、中身（犯人・トリック・今回選ばれたギミック）を見たくありません。
-また、出力された内容をそのままコピーして「新しいチャット」に貼り付け、2回目の校閲・矛盾チェックを行います。
-**必ず以下の【出力順序】で、余計な前置きや挨拶を一切入れずに出力してください。**
-
-1. まず最初に、**2回目のチャットにそのまま貼るための校閲用プロンプト**として、以下の文章を一字一句変えずに出力する：
----
-あなたはマーダーミステリー（GMレス形式）の敏腕校閲者・デバッガーです。
-この下にある【シナリオJSON】を徹底的に精査し、論理破綻やノイズをすべて修正した【修正済み完全版JSONのみ】を出力してください。
-※ネタバレ防止のため、JSONの最初と最後に全角スペースのみの行を30行以上入れてください。解説・修正理由・挨拶は一切書かず、最後に「✅ 校閲完了」とだけ1行書いてください。
-
-【必ずチェック＆修正する10項目】
+【STEP 2：1回目のチェック（論理・矛盾・公平性の校閲）】
+STEP 1で生成したJSONを厳密に精査し、以下をすべて修正する：
 1. AIの独り言・推敲跡（「いや、待て」「――違う！」等）の削除
 2. 全員の行動時刻・物音・メモ・スマホ履歴のタイムライン矛盾修正
 3. 密室・施錠トリック（使う場合のみ：誰が・いつ・どの鍵で閉めたか）の統一
 4. 全アイテム・初期情報・伏線のtruth内での完全回収
 5. エンディング（endingEscaped等）とのアイテム所持・人数数理（同票ルール等）の整合性修正
+
+【STEP 3：2回目のチェック（10項目・追加情報分離・ネーミング最終校閲）】
+STEP 2の修正済みJSONに対し、さらに以下の最終検査を実施して完璧なJSONへ仕上げる：
 6. スリー・クルー・ルール＆1点依存チェック：証拠カード1枚や特定1PCの能力だけで犯人が即確定・詰みになっていないか確認し、複数の証拠・証言の組み合わせで絞れるように調整すること
 7. ネタバレ・追加情報分離チェック：phasesのname・guideに中盤イベントのネタバレがないこと、またsecret本文に「〇〇後に読むこと」等の指示や追加情報が直書きされていないこと（必ず extraSecrets に分離し、triggerMark / unlockPhase / unlockCondition のみで指定すること）
 8. 議論の衝突・全オープン防止チェック：犯人以外が最初から情報を全開示する「作業化」を防ぐため、無実のキャラにも他者と衝突する秘密・言い訳を補強し、孤立キャラ（ぼっち）がいない状態にすること
 9. フェアネス・納得感チェック：intro（ルール）にウソがないか、プレイヤーの「良心（お約束のスルー）」を逆手にとっていないか、テーマやギミックを無理に曲解して納得感を損なっていないか確認し、真っ直ぐ分かりやすい展開に整えること
-10. キャラクター名のマンネリ・世界観チェック：登場人物の名前が「佐藤・鈴木・高橋・田中・健太・美咲」などのありきたりなテンプレ名になっていたり、舞台や雰囲気とズレていたりする場合は、ストーリーに合う名前または共通のテーマで統一感のあるネーミング（例：東西南北・季節・色・花・星・数字など）へ変更すること。名前を変更した際は、relations・secret・extraSecrets・initialInfo・specialActions・evidenceCards・truth 内のすべての表記も漏れなく一括置換すること。
----
+10. キャラクター名のマンネリ・世界観チェック：登場人物の名前が「佐藤・鈴木・高橋・田中・健太・美咲」などのありきたりなテンプレ名になっていたり、舞台や雰囲気とズレていたりする場合は、ストーリーに合う名前または共通のテーマで統一感のあるネーミング（例：東西南北・季節・色・花・星・数字など）へ変更すること。変更時は relations・secret・extraSecrets・initialInfo・specialActions・evidenceCards・truth 内のすべての表記も漏れなく一括置換すること。
 
-2. 次に、**全角スペースのみの行を30行以上** 入れる。
-3. 次に、作成した **JSONのみ** を出力する。
-4. 最後に、**全角スペースのみの行を30行以上** 入れ、「✅ 第1稿完了（このまま丸ごとコピーして新しいチャットに貼り付けてください）」とだけ1行書く。
+【最終出力ルール（ネタバレ防止・厳守）】
+- 途中の思考・修正理由・解説・挨拶は一切出力しないこと。
+- 冒頭と末尾に全角スペースのみの行を30行以上入れること。
+- 出力する本文は **最終チェック済みのJSONのみ** とし、最後に1行だけ「✅ メルト2回チェック完了（そのままアプリで部屋作成ボタンを押してください）」と書くこと。
+
+================================================================
+■ シナリオ設計原則（STEP 1で使用）
+================================================================
+【内部設計プロセス：逆算構築の徹底】
+① 世界観の制約・人数数理（同票ルール含む）を確定
+② 真のタイムライン（分単位のマスターログ）と核心トリックを確定
+③ 重要な真実ごとに独立した2〜3つの手がかりルート（スリー・クルー・ルール）を配置
+④ 全員の利害対立マトリクス（孤立キャラ・全オープン作業化の防止）を確定
+⑤ 最後に各PCの主観HO（カバーストーリー・他者への印象）と証拠カードへ落とし込む
 
 【追加情報・マーク（印）・鍵ロック仕様（重要・厳守）】
 1. **secret 本文への直書き禁止**：『※証拠カード〇〇が公開された後、またはPhase 3開始後に読むこと』のようなメタな案内文や、中盤以降に解禁したい内容を \`secret\` の中に直接書いてはいけない。
@@ -1571,6 +1579,7 @@ ${gimmickSection}
 【その他のルール】
 - evidenceCardsのcategoryは必ず「死体・現場」「場・エリア」「人物・所持品」「アイテム」のいずれかにする。
 
+【出力JSONスキーマ】
 {
   "title": "作品タイトル",
   "difficulty": "${selectedDiff}",
@@ -1631,12 +1640,12 @@ ${gimmickSection}
   const copyPromise = navigator.clipboard?.writeText(prompt);
   if (copyPromise) {
     copyPromise.then(() => {
-      toast("完全版プロンプトをコピーしました！（ギミックは秘密で抽選済み）");
+      toast("メルト用プロンプトをコピーしました！（生成→2回チェック指示済み）");
     }).catch(() => {
-      window.prompt("以下をコピーしてGeminiに貼り付けてください", prompt);
+      window.prompt("以下をコピーしてメルトに貼り付けてください", prompt);
     });
   } else {
-    window.prompt("以下をコピーしてGeminiに貼り付けてください", prompt);
+    window.prompt("以下をコピーしてメルトに貼り付けてください", prompt);
   }
 }
 
@@ -1693,38 +1702,61 @@ function createRoomWithSample() {
   createAndUploadRoom(JSON.parse(JSON.stringify(SAMPLE_SCENARIO)));
 }
 
-function createRoomFromJson() {
+// 入力欄なし！ボタン1発で部屋を作成（クリップボードからJSONを自動抽出→検証→部屋作成）
+async function createRoomOneClick() {
   if (!verifyMasterPass()) return;
-  const raw = document.getElementById("importJsonInput").value.trim();
-  if (!raw) { toast("JSONを貼り付けてください"); return; }
+  let rawText = "";
   try {
-    const parsed = extractJsonObject(raw);
+    rawText = await navigator.clipboard.readText();
+  } catch (err) {
+    // ブラウザの権限設定等でクリップボード自動読み取りが拒否された場合のみフォールバック
+    rawText = window.prompt("クリップボードの読み取りが許可されませんでした。メルトの出力をここに貼り付けてください：", "") || "";
+  }
+
+  if (!rawText.trim()) {
+    toast("クリップボードが空です。メルトの出力をコピーしてから押してください。");
+    return;
+  }
+
+  const parsed = extractJsonFromMeltText(rawText);
+  if (!parsed) {
+    alert("有効なシナリオJSONが見つかりませんでした。メルトの出力全体をコピーしてから再度お試しください。");
+    return;
+  }
+
+  let cleanScenario;
+  try {
     // 既存の自動修復（ID重複・ticketsPerPlayer補正等）を先に通してから機械チェックする
-    const cleanScenario = sanitizeAndValidateScenario(parsed);
-    const check = validateScenarioJson(cleanScenario);
-    if (!check.ok) {
-      // 致命的エラーがある場合は読み込みを止め、修正プロンプトをコピー
-      navigator.clipboard?.writeText(check.fixPrompt)?.catch(() => {});
-      alert(`読み込みできないエラーが ${check.errors.length} 件あります。\n修正用プロンプトをコピーしたので、AIのチャットにそのまま貼って修正してください。\n\n` + check.errors.join("\n"));
+    cleanScenario = sanitizeAndValidateScenario(parsed);
+  } catch (err) {
+    alert("シナリオJSONの読み込みエラー: " + err.message);
+    return;
+  }
+
+  const check = validateScenarioJson(cleanScenario);
+  if (!check.ok) {
+    navigator.clipboard?.writeText(check.fixPrompt).catch(() => {});
+    alert(
+      `進行に関わるエラーが ${check.errors.length} 件あります。\n修正用プロンプトをクリップボードにコピーしました。メルトに貼り付けて再出力してください。\n\n` +
+      check.errors.join("\n")
+    );
+    return;
+  }
+
+  if (check.warnings.length > 0) {
+    const proceed = confirm(
+      `軽微な注意点が ${check.warnings.length} 件ありますが、このまま部屋を作成しますか？\n\n` +
+      check.warnings.map((w) => `・${w}`).join("\n") +
+      `\n\n【OK】このまま部屋を作成\n【キャンセル】修正用プロンプトをコピーしてメルトに直させる`
+    );
+    if (!proceed) {
+      navigator.clipboard?.writeText(check.fixPrompt).catch(() => {});
+      toast("修正用プロンプトをコピーしました！");
       return;
     }
-    if (check.warnings.length > 0) {
-      // 警告のみなら「このまま遊ぶ」か「修正プロンプトをコピーする」か選べる
-      const copyFix = confirm(
-        `指示の抜け漏れが ${check.warnings.length} 件見つかりました：\n` +
-        check.warnings.map(w => `・${w}`).join("\n") +
-        `\n\n【OK】修正用プロンプトをコピーしてAIに直させる\n【キャンセル】気にせずこのまま読み込む`
-      );
-      if (copyFix) {
-        navigator.clipboard?.writeText(check.fixPrompt)?.catch(() => {});
-        toast("修正用プロンプトをコピーしました！AIのチャットに貼ってください。");
-        return;
-      }
-    }
-    createAndUploadRoom(cleanScenario);
-  } catch (err) {
-    toast("JSON読み込みエラー: " + err.message);
   }
+
+  createAndUploadRoom(cleanScenario);
 }
 
 // 保存済みシナリオライブラリ
