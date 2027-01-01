@@ -151,6 +151,12 @@
     .badge.innocent { background: rgba(16,185,129,0.2); color: #6ee7b7; border-color: var(--ok); }
     .badge.public { background: rgba(59,130,246,0.2); color: #93c5fd; border-color: var(--blue); }
     .badge.mine { background: rgba(245,158,11,0.2); color: #fde68a; border-color: var(--gold); }
+    .mark-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(245,158,11,0.22); color: #fde68a; border: 1px solid var(--gold); }
+    .extra-secret { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-2); font-size: 14px; line-height: 1.65; white-space: pre-wrap; }
+    .extra-secret.locked { opacity: 0.75; }
+    .extra-secret p { margin: 4px 0 0; }
+    .hidden-note { margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--gold); background: rgba(245,158,11,0.10); font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
+    .hidden-note.locked { border-color: var(--border); background: var(--card); opacity: 0.8; }
     .badge.live { background: rgba(16,185,129,0.18); color: #6ee7b7; border-color: var(--ok); }
     .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
     .pre { white-space: pre-wrap; line-height: 1.65; font-size: 14px; }
@@ -603,6 +609,7 @@
         <div id="hoRelations" class="pre"></div>
         <h3>🔒 あなたの秘密の背景・行動記録</h3>
         <div id="hoSecret" class="pre"></div>
+        <div id="hoExtraSecrets"></div>
         <h3>🎯 勝利条件・サブミッション</h3>
         <div id="hoMission" class="pre"></div>
         <h3>📄 初期所持情報</h3>
@@ -1004,48 +1011,43 @@ function sanitizeAndValidateScenario(parsed) {
  * @returns {{ ok: boolean, errors: string[], warnings: string[], fixPrompt: string }}
  */
 function validateScenarioJson(data) {
-  const errors = [];   // 読み込み不可・進行不能レベル
-  const warnings = []; // 指示の抜け漏れ・品質低下レベル
+  const errors = [];
+  const warnings = [];
 
   if (!data || typeof data !== "object") {
     return { ok: false, errors: ["JSONオブジェクトとして読み込めませんでした。"], warnings: [], fixPrompt: "" };
   }
 
-  // 1. 必須トップレベルキー
-  const requiredTop = ["title", "intro", "phases", "characters", "evidenceCards", "truth"];
-  requiredTop.forEach((key) => {
+  ["title", "intro", "phases", "characters", "evidenceCards", "truth"].forEach((key) => {
     if (!data[key]) errors.push(`必須項目 "${key}" が欠落しています。`);
   });
 
   const phases = Array.isArray(data.phases) ? data.phases : [];
   const chars = Array.isArray(data.characters) ? data.characters : [];
   const cards = Array.isArray(data.evidenceCards) ? data.evidenceCards : [];
+  const cardIds = new Set(cards.map((c) => c.id));
 
-  if (phases.length === 0) errors.push("phases が空です。");
-  if (chars.length === 0) errors.push("characters が空です。");
-  if (cards.length === 0) errors.push("evidenceCards が空です。");
-
-  // 2. truth 必須項目
   if (data.truth) {
     ["summary", "decisiveLogic", "endingArrested", "endingEscaped"].forEach((k) => {
-      if (!String(data.truth[k] || "").trim()) {
-        errors.push(`truth.${k} が空です。`);
-      }
+      if (!String(data.truth[k] || "").trim()) errors.push(`truth.${k} が空です。`);
     });
   }
 
-  // 3. 証拠カードのカテゴリ＆unlockPhase検証
+  // 証拠カード検証
   const validCategories = ["死体・現場", "場・エリア", "人物・所持品", "アイテム"];
   cards.forEach((c, idx) => {
     if (!validCategories.includes(c.category)) {
       errors.push(`証拠カード(${c.id || idx + 1})のcategory「${c.category}」が規定の4種以外です。`);
     }
     if (c.unlockPhase != null && (Number(c.unlockPhase) < 1 || Number(c.unlockPhase) > phases.length)) {
-      errors.push(`証拠カード(${c.id || idx + 1})のunlockPhase(${c.unlockPhase})がフェイズ数(${phases.length})を超えています。`);
+      errors.push(`証拠カード(${c.id || idx + 1})のunlockPhase(${c.unlockPhase})が範囲外です。`);
+    }
+    if (/(ゲットした人が|引いた人が|公開された後に読む)/.test(String(c.text || ""))) {
+      warnings.push(`証拠カード(${c.id || idx + 1})の本文に野暮な閲覧指示が書かれています（mark / extraSecrets に移行してください）。`);
     }
   });
 
-  // 4. キャラクター構成・relations・specialActions検証
+  // キャラクター＆extraSecrets検証
   const templateNames = ["佐藤", "鈴木", "高橋", "田中", "健太", "美咲"];
   let templateNameHits = 0;
 
@@ -1054,71 +1056,54 @@ function validateScenarioJson(data) {
     if (!ch.id || !ch.name || !ch.role || !ch.secret || !ch.mission) {
       errors.push(`${label} に必須項目(id/name/role/secret/mission)の欠損があります。`);
     }
-    if (!String(ch.relations || "").trim()) {
-      warnings.push(`${label} に他キャラへの印象(relations)が書かれていません。`);
+    if (/(公開された後|開始後に読むこと|※.*後に読む)/.test(String(ch.secret || ""))) {
+      warnings.push(`${label} の secret 本文に中盤の追加情報が直書きされています（extraSecrets に分離してください）。`);
     }
+    if (Array.isArray(ch.extraSecrets)) {
+      ch.extraSecrets.forEach((ex, exIdx) => {
+        if (ex.triggerCardId && !cardIds.has(ex.triggerCardId)) {
+          warnings.push(`${label} の extraSecrets[${exIdx}] の triggerCardId("${ex.triggerCardId}")が存在しません。`);
+        }
+      });
+    }
+    if (!String(ch.relations || "").trim()) warnings.push(`${label} に relations が書かれていません。`);
     const actions = Array.isArray(ch.specialActions) ? ch.specialActions : [];
-    if (actions.length < 2) {
-      warnings.push(`${label} の specialActions が2個未満です。`);
-    }
-    const hasPassive = actions.some((a) => /何もしない|見守る|待機/.test(String(a.label || "")));
-    if (!hasPassive) {
+    if (actions.length < 2) warnings.push(`${label} の specialActions が2個未満です。`);
+    if (!actions.some((a) => /何もしない|見守る|待機/.test(String(a.label || "")))) {
       warnings.push(`${label} の specialActions に「何もしない（見守る）」が含まれていません。`);
     }
-    if (templateNames.some((t) => String(ch.name || "").includes(t))) {
-      templateNameHits++;
-    }
+    if (templateNames.some((t) => String(ch.name || "").includes(t))) templateNameHits++;
   });
 
-  if (templateNameHits >= 2) {
-    warnings.push(`ありきたりなテンプレ名が${templateNameHits}人使われています（統一感のあるネーミング指示の抜け）。`);
-  }
+  if (templateNameHits >= 2) warnings.push(`テンプレ名が${templateNameHits}人使われています。`);
 
-  // 5. 中間フェイズのネタバレワード＆時間配分検証
+  // フェイズのネタバレ＆時間配分検証
   const phaseSpoilerRegex = /(記憶が戻|記憶復活|立場が変わ|正体が判明|真犯人|裏切り|黒幕|変身)/;
   let totalPhaseMin = 0;
   phases.forEach((p, idx) => {
     totalPhaseMin += Number(p.minutes || 0);
-    const combined = `${p.name || ""} ${p.guide || ""}`;
-    if (phaseSpoilerRegex.test(combined)) {
-      warnings.push(`Phase ${idx + 1} の name または guide に中盤展開のネタバレ表現が含まれています。`);
+    if (phaseSpoilerRegex.test(`${p.name || ""} ${p.guide || ""}`)) {
+      warnings.push(`Phase ${idx + 1} に中盤展開のネタバレ表現が含まれています。`);
     }
   });
-
-  const targetMin = Number(data.playMinutes || 0);
-  if (targetMin > 0 && Math.abs(totalPhaseMin - targetMin) > 5) {
-    warnings.push(`phasesの合計時間(${totalPhaseMin}分)が指定のplayMinutes(${targetMin}分)とズレています。`);
+  if (Number(data.playMinutes || 0) > 0 && Math.abs(totalPhaseMin - Number(data.playMinutes)) > 5) {
+    warnings.push(`phases合計(${totalPhaseMin}分)とplayMinutes(${data.playMinutes}分)がズレています。`);
   }
 
-  // 6. 全文スキャン（禁止二人称・AIの独り言ノイズ）
   const rawText = JSON.stringify(data);
-  if (/(お前|てめえ|貴様)/.test(rawText)) {
-    warnings.push("禁止されている乱暴な二人称（お前・てめえ・貴様）が含まれています。");
+  if (/(お前|てめえ|貴様)/.test(rawText)) warnings.push("禁止二人称が含まれています。");
+  if (/(いや、待て|――違う|待って、|修正します|考えてみよう)/.test(rawText)) warnings.push("AIの独り言が残っています。");
+  if (Boolean(String(data.mapText || "").trim()) !== Boolean(String(data.mapImagePrompt || "").trim())) {
+    warnings.push("mapText と mapImagePrompt の片方だけが空です。");
   }
-  if (/(いや、待て|――違う|待って、|修正します|考えてみよう)/.test(rawText)) {
-    warnings.push("AIの独り言・推敲跡が残っています。");
-  }
-
-  // 7. 見取り図の片側抜け検証
-  const hasMapText = Boolean(String(data.mapText || "").trim());
-  const hasMapImg = Boolean(String(data.mapImagePrompt || "").trim());
-  if (hasMapText !== hasMapImg) {
-    warnings.push("mapText と mapImagePrompt の片方だけが空になっています（不要なら両方空文字に）。");
+  if (chars.length >= 4 && chars.length % 2 === 0 && !/(同票|同数|決選|引き分け|複数票|優先)/.test(String(data.intro || ""))) {
+    warnings.push(`${chars.length}人用（偶数人数）ですが intro に同票処理ルールがありません。`);
   }
 
-  // 8. 偶数人数（4人以上）の同票ルール記載チェック
-  if (chars.length >= 4 && chars.length % 2 === 0) {
-    const introText = String(data.intro || "");
-    if (!/(同票|同数|決選|引き分け|複数票|優先)/.test(introText)) {
-      warnings.push(`${chars.length}人用（偶数人数）ですが、intro に同票時の処理ルールが明記されていません。`);
-    }
-  }
-
-  // 9. ネタバレを見ずにAIへ投げ返すための自動修正プロンプト生成
   const allIssues = [...errors, ...warnings];
   const fixPrompt = allIssues.length > 0
     ? [
-        "以下の機械チェックで検出された不備だけをすべて修正し、修正済みの【完全版JSONのみ】を出力してください。",
+        "以下の不備だけをすべて修正し、修正済みの【完全版JSONのみ】を出力してください。",
         "※ネタバレ防止のため、JSONの前後に全角スペースのみの行を30行以上入れ、解説や挨拶は書かず最後に「✅ 修正完了」とだけ1行書いてください。",
         "",
         "【検出された不備】",
@@ -1126,13 +1111,9 @@ function validateScenarioJson(data) {
       ].join("\n")
     : "";
 
-  return {
-    ok: errors.length === 0,
-    errors,
-    warnings,
-    fixPrompt
-  };
+  return { ok: errors.length === 0, errors, warnings, fixPrompt };
 }
+
 
 // プレイヤー名対応のキャラ名取得
 function getCharName(id) {
@@ -1214,6 +1195,7 @@ function subscribeRoom(roomId) {
     if (!document.getElementById("viewGame").classList.contains("hidden")) {
       if (prevPhase !== state.phaseIndex) renderPhase();
       else renderPublicInfo();
+      renderHO();
       renderEvidence();
       renderInPersonList();
       renderChat();
@@ -1338,15 +1320,14 @@ function copyScenarioPrompt() {
   const count = Number(document.getElementById("genCount").value) || 4;
   const spec = getScaleSpecs(selectedMinutes, count);
 
-  // 10系統のギミックプール（選べない・毎回完全ランダム抽選・具体実装版）
   const GIMMICK_POOL = [
     {
       name: "途中開示・フェーズ激変型",
-      rule: "【核】中盤フェーズで『前提がひっくり返る新事実』を追加する。【実装】前半で怪しかった人物の評価・死亡推定時刻・凶器などのどれかが反転する情報を、特定キャラのHO後半または中盤用の証拠カードに仕込む。【NG】単なる補足情報で終わらせない。phasesの案内文にイベント内容を書かない。"
+      rule: "【核】中盤フェーズで『前提がひっくり返る新事実』を追加する。【実装】前半で怪しかった人物の評価・死亡推定時刻・凶器などのどれかが反転する情報を、extraSecrets または中盤用カード（mark付き）に仕込む。【NG】単なる補足情報で終わらせない。phasesの案内文やsecret本文に『〇〇後に読むこと』と書かない。"
     },
     {
       name: "途中死亡・連続事件型",
-      rule: "【核】最初は生存状態または第1の異変から始まり、議論の途中で第2の事件が起きる。【実装】第1と第2の共通点・時間差を比較すると犯人の行動範囲が絞れる構造にする。中盤以降に開く証拠やHO後半に第2事件の詳細を入れる。【NG】第2事件が推理に関係ない演出だけにならないようにする。"
+      rule: "【核】最初は生存状態または第1の異変から始まり、議論の途中で第2の事件が起きる。【実装】第1と第2の共通点・時間差を比較すると犯人の行動範囲が絞れる構造にする。中盤以降に開く証拠や extraSecrets に第2事件の詳細を入れる。【NG】第2事件が推理に関係ない演出だけにならないようにする。"
     },
     {
       name: "時間ループ・未来予知型",
@@ -1358,7 +1339,7 @@ function copyScenarioPrompt() {
     },
     {
       name: "途中で役職・立場チェンジ型",
-      rule: "【核】中盤フェーズや特定証拠の公開を機に、あるキャラの記憶が戻る／正体が判明し、勝利条件が変化する。【実装】該当キャラのsecret後半に『条件達成後に読む指示』を設け、前半と後半で目的が変わるように書く。【NG】前半から犯人だと薄々わかる書き方をしない。急な犯人化で動機への感情移入が切れないよう伏線を張り、前半の発言・行動が後半の攻防に活きるようにする。"
+      rule: "【核】中盤フェーズや特定証拠の公開を機に、あるキャラの記憶が戻る／正体が判明し、勝利条件が変化する。【実装】後半の変化は必ず該当キャラの extraSecrets（unlockPhase または triggerCardId/triggerMark 設定）に分離して入れる。【NG】secret本文に後半の内容を直書きしたり、『〜後に読むこと』と書いたりしない。前半から犯人だと薄々わかる書き方をしない。"
     },
     {
       name: "異能・特殊能力・数理変格型",
@@ -1382,7 +1363,6 @@ function copyScenarioPrompt() {
     }
   ];
 
-  // ストーリーの幅を広げるランダム抽選プール（王道枠と変化球枠を混在）
   const CASE_TYPES = [
     "王道の殺人事件（トリックとアリバイ崩しが主軸）",
     "王道の殺人事件（人間関係と動機の深掘りが主軸）",
@@ -1440,7 +1420,6 @@ function copyScenarioPrompt() {
     "同じ事件を「被害者側・加害者側」の異なる視点で再解釈する"
   ];
 
-  // 人数に応じた投票数理・ゲーム理論的制約を自動生成
   const getCountMathRule = (n) => {
     if (n <= 2) {
       return "【2人用パラドックス突破（必須）】2人のうち1人が犯人だと即バレして推理が成立しないため、『2人とも自分が犯人（かもしれない）と思っている』または『2人とも犯人ではない』前提を採用し、多数決投票を廃して『議論・説得による結論のすり合わせと答え合わせ』形式にすること。";
@@ -1454,7 +1433,6 @@ function copyScenarioPrompt() {
     return `【${n}人用（奇数人数）設計】消去法が機能しやすい構成。誰か1人が孤立（ぼっち）しないよう相関図と利害対立を全員に張り巡らせること。${n >= 7 ? "大人数卓のため、序盤は少人数での情報共有や整理しやすいフェーズ構成にすること。" : ""}`;
   };
 
-  // ギミックは毎回1個（60%）または2個の掛け合わせ（40%）を秘密でランダム選出
   const shuffled = [...GIMMICK_POOL].sort(() => Math.random() - 0.5);
   const pickCount = Math.random() < 0.4 ? 2 : 1;
   const picked = shuffled.slice(0, pickCount);
@@ -1484,7 +1462,6 @@ function copyScenarioPrompt() {
 以下の設計原則と条件に従い、スマホ画面だけで遊びきれる完全なシナリオを **JSON形式のみ** で出力してください。
 
 【内部設計プロセス：逆算構築の徹底（出力には書かず思考内で実行）】
-LLMは前から順に書くと伏線が破綻しやすいため、JSONを書き出す前に必ず以下の**逆算順**で内部設計を確定させること：
 ① 世界観の制約・人数数理（同票ルール含む）を確定
 ② 真のタイムライン（分単位のマスターログ）と核心トリックを確定
 ③ 重要な真実ごとに独立した2〜3つの手がかりルート（スリー・クルー・ルール）を配置
@@ -1509,37 +1486,37 @@ LLMは前から順に書くと伏線が破綻しやすいため、JSONを書き�
 4. 全アイテム・初期情報・伏線のtruth内での完全回収
 5. エンディング（endingEscaped等）とのアイテム所持・人数数理（同票ルール等）の整合性修正
 6. スリー・クルー・ルール＆1点依存チェック：証拠カード1枚や特定1PCの能力だけで犯人が即確定・詰みになっていないか確認し、複数の証拠・証言の組み合わせで絞れるように調整すること
-7. phasesのname・guideに、中盤で起きるイベント（記憶復活・立場変化・特定カード名など）のネタバレが書かれていれば、抽象的な案内文に書き換えること
+7. ネタバレ・追加情報分離チェック：phasesのname・guideに中盤イベントのネタバレがないこと、またsecret本文に「〇〇後に読むこと」等の指示や追加情報が直書きされていないこと（必ず extraSecrets に分離し、トリガーは mark / triggerCardId / unlockPhase のみで指定すること）
 8. 議論の衝突・全オープン防止チェック：犯人以外が最初から情報を全開示する「作業化」を防ぐため、無実のキャラにも他者と衝突する秘密・言い訳を補強し、孤立キャラ（ぼっち）がいない状態にすること
 9. フェアネス・納得感チェック：intro（ルール）にウソがないか、プレイヤーの「良心（お約束のスルー）」を逆手にとっていないか、テーマやギミックを無理に曲解して納得感を損なっていないか確認し、真っ直ぐ分かりやすい展開に整えること
-10. キャラクター名のマンネリ・世界観チェック：登場人物の名前が「佐藤・鈴木・高橋・田中・健太・美咲」などのありきたりなテンプレ名になっていたり、舞台や雰囲気とズレていたりする場合は、ストーリーに合う名前または共通のテーマで統一感のあるネーミング（例：東西南北・季節・色・花・星・数字など）へ変更すること。名前を変更した際は、relations・secret・initialInfo・specialActions・evidenceCards・truth 内のすべての表記も漏れなく一括置換すること。
+10. キャラクター名のマンネリ・世界観チェック：登場人物の名前が「佐藤・鈴木・高橋・田中・健太・美咲」などのありきたりなテンプレ名になっていたり、舞台や雰囲気とズレていたりする場合は、ストーリーに合う名前または共通のテーマで統一感のあるネーミング（例：東西南北・季節・色・花・星・数字など）へ変更すること。名前を変更した際は、relations・secret・extraSecrets・initialInfo・specialActions・evidenceCards・truth 内のすべての表記も漏れなく一括置換すること。
 ---
 
 2. 次に、**全角スペースのみの行を30行以上** 入れる。
 3. 次に、作成した **JSONのみ** を出力する。
 4. 最後に、**全角スペースのみの行を30行以上** 入れ、「✅ 第1稿完了（このまま丸ごとコピーして新しいチャットに貼り付けてください）」とだけ1行書く。
 
-【ルールブックの誠実さとフェアネス（違反厳禁）】
-1. **ウソを書かない4技法**：事故死・自殺・PC外犯人・被害者生存などの変化球を仕込む際、intro で「これは殺人事件です」「犯人はあなた方の中にいます」と断言しないこと。①客観的事実（「倒れていた」等）だけ書く、②典型と例外の可能性を並記する、③後出しを予告する、④「カード・HOの記述が共通導入と相反する場合はカード・HO側が優先される」と明記する、のいずれかでフェアネスを担保すること。
-2. **「プレイヤーの良心」の悪用禁止**：「なぜ逃げずに残っていたのか」「なぜ通報しないのか」など、プレイヤーがゲームの都合として善意でスルーしている不自然さを推理の決め手にしないこと。
-3. **スリー・クルー・ルール（導線の多重化）**：核心の真実には独立した2〜3つの手がかりルートを用意し、1枚の証拠カードや特定1PCの判断だけで全体が詰む・即確定する構造を避けること。
-4. **特殊設定の事前明示**：異能・タイムループ・SF設定などを使う場合、犯人1人だけが能力を持つことは厳禁。「できること・できないこと」を intro に前提ルールとして明記すること。
+【追加情報・マーク（印）・鍵ロック仕様（重要・厳守）】
+1. **secret 本文への直書き禁止**：『※証拠カード〇〇が公開された後、またはPhase 3開始後に読むこと』のようなメタな案内文や、中盤以降に解禁したい内容を \`secret\` の中に直接書いてはいけない。
+2. **HO側の追加情報（\`extraSecrets\`）**：中盤以降や特定条件で読ませたい情報がある場合は、該当キャラに \`"extraSecrets"\` 配列（不要なら空配列 \`[]\`）を用意し、アプリ側で鍵ロックできるようにすること。
+   - トリガーは **\`"unlockPhase"\`（例: 3）** または **\`"triggerCardId"\`（例: "e5"）** または **\`"triggerMark"\`（例: "★"）** で指定する。
+3. **マーク（印）制**：証拠カードを引いたときに \`"〇〇をゲットした人が読む"\` のような野暮な指示文を本文に書かず、必要なカードにだけ \`"mark": "★"\`（記号1文字：\`★\` / \`▲\` / \`◆\` など）を付けること。
+4. **アイテム側の隠し情報（\`hiddenNote\`）**：特定のマークやフェイズでカード内に追加テキストが開くギミックを使う場合のみ、証拠カードに \`"hiddenNote": { "unlockPhase": 3, "unlockByMark": "★", "text": "追加本文" }\` を入れてよい。不要なら省略すること。
 
-【ゲームデザイン論・体験の波・7大破綻パターンの回避】
-1. **4要素のバランス**：物語性・推理性・ゲーム性（利害対立）・ロールプレイのうち、1点を突き抜けさせつつ他も破綻させないこと。
-2. **体験の波と難易度**：時系列の消去法だけの平坦な構造や、情報過多の「国語の試験問題化」、議論時間を削る難化は禁止。前半で導線の7割を掴めるようにし、終盤のギミック・トリックで「発見の波」を作り、9割の卓が2択まで絞れるバランスを目指すこと。
-3. **キャラ格差とメタ対策**：全員に主役性と他者との関わりを持たせ、孤立キャラ（ぼっち）や脇役・バッファ扱いを排除すること。役職の型（探偵・追われるもの・復讐者・狂人・守護者など）を活かしつつ、熟練者のメタ判断を安易に許さないこと。
-4. **GMレス実務の徹底**：処理負荷が高すぎる複雑ギミック、操作ミスを誘発する煩雑な手順、選択が結末を変えない「強制レール・消化試合」、世界観から浮いた取って付けたギミックはすべて禁止。
+【ルールブックの誠実さとフェアネス（違反厳禁）】
+1. ウソを書かない4技法：①客観的事実だけ書く、②典型と例外を並記する、③後出しを予告する、④「カード・HOの記述が共通導入と相反する場合はカード・HO側が優先される」と明記する。
+2. 「プレイヤーの良心」の悪用禁止。
+3. スリー・クルー・ルール（導線の多重化）：核心の真実には独立した2〜3つの手がかりルートを用意する。
+4. 特殊設定の事前明示：異能・タイムループ・SF設定を使う場合は intro に「できること・できないこと」を明記する。
 
 【人数数理の制約】
 ${countMathRule}
 
 【口調・呼称＆中間フェイズのネタバレ禁止（厳守）】
 - 「お前」「てめえ」などの乱暴な二人称は禁止。必ず「あなた」またはキャラクター名で呼ぶこと。
-- phases の各 name や guide（全員のスマホに常時表示される案内文）には、**中盤フェイズで何が起きるか（例：「記憶が戻る」「立場が変わる」「特定の証拠カード名」など）を絶対に書かないこと。** フラットな名称と抽象的な案内文に留めること。
+- phases の name や guide に、中盤フェイズで何が起きるかを絶対に書かないこと。
 
 【今回のシークレット・ギミック（物語の核）】
-※タイトルやキャッチコピーにはギミック名を直接書かず、遊んでいるうちに気づく構成にしてください。
 ${gimmickSection}
 
 【今回のストーリー設計・ネーミング指示】
@@ -1549,49 +1526,34 @@ ${gimmickSection}
 ・人間関係の距離感：${pickedRelation}
 ・物語の読後感：${pickedAftertaste}
 ・事件の時間軸・スケール：${pickedScale}
-・ストーリーの基本姿勢：テーマや選んだギミックから変にひねくれたり曲解したりせず、その魅力を真っ直ぐ活かした、納得感のある王道ストーリーとして組み立てること。奇をてらうことよりも「プレイ後のスッキリ感・面白さ」を優先する。
-・キャラクター名：全員の名前は、ストーリーの舞台や雰囲気に合ったものにするか、**ある共通のテーマで統一性のあるネーミング**（例：北島・南雲・東丸・西田のような東西南北、季節・色・花・星・数字など）にすること。ありきたりな名字の寄せ集めにせず、名前を見ただけで作品の色が分かるようにする。
+・基本姿勢：テーマやギミックから変にひねくれず、真っ直ぐ納得感のある王道ストーリーにすること。
+・キャラクター名：舞台に合う名前、または共通テーマで統一感のあるネーミングにすること。
 
-【議論で相手に突っ込める「衝突構造」の絶対ルール（全オープン作業化の防止）】
-1. **全員に「言いたくない嘘（カバーストーリー）」を持たせる**：犯人だけでなく無実のキャラ全員にも、secretやinitialInfoの中に「議論で最初にどう説明するか（隠したいこと・ごまかす内容）」と、他者と衝突する切実な秘匿動機を必ず書くこと。
-2. **容疑を最低2人以上に散らす**：決定的な証拠・犯行時刻の現場付近には、犯人だけでなく無実のキャラも最低1人以上は関われる構成にすること。
-3. **最低2組の「直接衝突（矛盾の火種）」を仕込む**：
-   - キャラAの主張（アリバイ・行動）と、キャラBの目撃証言が真っ向から食い違う
-   - キャラAが隠している行動の痕跡が、証拠カードに出てきてしまい、言い訳を崩される
-   - 「なぜその行動をとったのか？」と誰かから必ずツッコまれる不自然な1点がある
-
-【矛盾ゼロのための絶対ルール】
-- すべての伏線・所持品（メモ、封筒、傷、割れた物など）は「いつ・誰が・なぜ残したか」を truth.summary で完全回収すること。
-- 密室・施錠トリックは毎回使わず、ストーリーに合う場合のみ採用すること（使う場合のみ「誰がいつ閉めたか」を明記）。
-- specialActions に、導入・HO・証拠カードのどこにも伏線がないご都合アイテム・後出し能力を登場させないこと。
+【議論で相手に突っ込める「衝突構造」】
+1. 全員に「言いたくない嘘（カバーストーリー）」と他者と衝突する秘匿動機を持たせる。
+2. 決定的な証拠・犯行時刻の現場付近に、犯人だけでなく無実も最低1人以上関われる構成にし、容疑を2人以上に散らす。
+3. 最低2組の「直接衝突（アリバイと目撃証言の食い違い／隠し事の痕跡が証拠に出る等）」を仕込む。
 
 【証拠の段階解禁・フェイズごとの調査制限（必要な場合のみ採用）】
-- 通常の短いシナリオや自由に調査させたい構成では、無理に制限を入れず "phaseTicketLimit": 0 にし、各カードの "unlockPhase" も省略すること。
-- **「中盤で新しい証拠が追加される展開」や「序盤に全部めくり尽くされると困る構成」がストーリー上必要なときのみ**、以下を任意で採用すること：
-  ・"phaseTicketLimit": 1（1フェイズに1人1回まで等）を設定する。
-  ・中盤から出したい証拠カードだけに "unlockPhase": 3（該当フェイズ番号）を付ける。
+- 通常は "phaseTicketLimit": 0 とし、各カードの "unlockPhase" も省略する。
+- 中盤追加や序盤掘り尽くし防止が必要なときのみ、"phaseTicketLimit": 1 と、該当カードへの "unlockPhase": 3 等を設定する。
 
 【条件】
 - テーマ: ${theme}
 - 人数: ${count}人
 - 難易度: ${selectedDiff}（${diffRule}）
-- プレイ時間: 合計${selectedMinutes}分（HO読み込みは200〜250文字/分を目安に確保し、phasesのminutes合計が概ね${selectedMinutes}分になるよう配分）
+- プレイ時間: 合計${selectedMinutes}分（phases合計が概ね${selectedMinutes}分）
 - 1人あたりの調査回数: ${spec.tickets}回（合計${count * spec.tickets}回）
 - 証拠カード総数: ちょうど${spec.cards}枚（余り2枚）
-- 文章量: 各キャラのsecretは **${richHoLen}** 程度で、感情や情景までしっかり書き込むこと。
-- **他のプレイヤーへの印象・関わり**: 各キャラに必ず "relations" 項目を入れ、自分以外の全キャラそれぞれに対する印象・過去の関わり・今夜気になっていることを1〜2文ずつ具体的に書くこと。
+- 文章量: 各キャラのsecretは **${richHoLen}** 程度。
+- 他のプレイヤーへの印象・関わり（relations）を全キャラに必ず書くこと。
 
-【スコア制（得点設計）】
-- 犯人逃げ切り：+10点 / 無実の犯人投票的中：+5点 / 自分のサブミッション達成：+3点 / アクションフェイズでの特殊条件達成：+2点
-
-【投票後のアクションフェイズ（グループSNE風・半自動）】
-- 投票終了後に発生する。「疑われやすくなる」「投票のリスクが高まる」といった投票前の効果は禁止。
-- 犯人が投票で吊られても戦意喪失しないよう、actionPhaseGuide や intro で「投票後にも逆転・決着のアクションフェイズがあるため最後まで諦めないこと」を軽く匂わせておくこと。
-- サブミッション達成・妨害、他キャラを共犯／身代わりにする、捕まっても逃亡・証拠隠滅する、ギミックを使った最後の逆転など、全員に行動機会があり暇な人が出ないよう各キャラに2〜3個ずつ（必ず「何もしない（見守る）」も含めて）用意すること。
+【スコア制＆投票後アクションフェイズ】
+- 犯人逃げ切り：+10点 / 無実的中：+5点 / サブミッション：+3点 / アクション特殊条件：+2点
+- 投票終了後に発生。犯人が吊られても最後まで諦めないよう intro / actionPhaseGuide で軽く匂わせること。各キャラに2〜3個（必ず「何もしない（見守る）」を含む）。
 
 【地図（見取り図）ルール】
-- 位置関係や移動経路が推理に必要なストーリーのときのみ、シンプルなテキスト見取り図（全角15〜18文字以内）を "mapText" に、真上からの2D正投影・窓は外壁内の2本線のみ（カーテン・ガラス面・床に倒れた窓は禁止）・ネタバレなしの英語プロンプトを "mapImagePrompt" に出力すること。
-- **見取り図が不要なストーリー（会話・心理戦メイン、屋外、時系列や証言の食い違い中心など）の場合は、"mapText" と "mapImagePrompt" をどちらも空文字 "" にすること。**
+- 必要なストーリーのときのみ "mapText"（全角15〜18文字以内）と "mapImagePrompt"（2D正投影・ネタバレなし英語）を出力し、不要な場合は両方とも空文字 "" にすること。
 
 【その他のルール】
 - evidenceCardsのcategoryは必ず「死体・現場」「場・エリア」「人物・所持品」「アイテム」のいずれかにする。
@@ -1603,9 +1565,9 @@ ${gimmickSection}
   "ticketsPerPlayer": ${spec.tickets},
   "phaseTicketLimit": 0,
   "catchphrase": "30文字以内のキャッチコピー（ネタバレ・ギミック名なし）",
-  "intro": "全員に表示する共通導入（ウソを書かず、世界観・前提ルール・同票ルールを明記し、臨場感のある文章で）",
-  "mapText": "不要な場合は空文字 \"\"。必要な場合のみ ┌─────┬─────┐\\n│書斎 │廊下 │\\n└─────┴─────┘",
-  "mapImagePrompt": "不要な場合は空文字 \"\"。必要な場合のみ Strictly flat 2D orthographic top-down architectural floor plan ...",
+  "intro": "全員に表示する共通導入",
+  "mapText": "",
+  "mapImagePrompt": "",
   "actionPhaseGuide": "投票が終了しました。まだ結末は決まっていません。各自、最後の秘密アクションを1つ選んで確定してください。",
   "scoreRules": {
     "culpritEscape": 10,
@@ -1623,7 +1585,16 @@ ${gimmickSection}
       "profile": "年齢・性別・職業",
       "role": "犯人 または 無実（条件を満たすなら共犯も可）",
       "relations": "・〇〇への印象・関わり\\n・△△への印象・関わり",
-      "secret": "秘密の背景・行動記録・議論での言い訳（${richHoLen}程度）",
+      "secret": "前半の秘密・行動記録・議論での言い訳（${richHoLen}程度）",
+      "extraSecrets": [
+        {
+          "title": "追加情報",
+          "unlockPhase": 3,
+          "triggerCardId": "e5",
+          "triggerMark": "★",
+          "text": "鍵が開いたあとにだけ表示される本文（不要なら extraSecrets を [] にする）"
+        }
+      ],
       "mission": "勝利条件・サブミッション",
       "initialInfo": "初期所持情報",
       "specialActions": [
@@ -1633,7 +1604,8 @@ ${gimmickSection}
     }
   ],
   "evidenceCards": [
-    { "id": "e1", "category": "死体・現場", "area": "エリア名", "title": "カード名", "text": "本文" }
+    { "id": "e1", "category": "死体・現場", "area": "エリア名", "title": "カード名", "text": "本文" },
+    { "id": "e5", "category": "場・エリア", "area": "廊下", "title": "古い新聞紙の束", "text": "本文", "mark": "★" }
   ],
   "truth": {
     "summary": "事件の全貌（全アイテム・全時刻を矛盾なく回収）",
@@ -1644,12 +1616,18 @@ ${gimmickSection}
 }
 `.trim();
 
-  navigator.clipboard?.writeText(prompt).then(() => {
-    toast("完全版プロンプトをコピーしました！（ギミックは秘密で抽選済み）");
-  }).catch(() => {
+  const copyPromise = navigator.clipboard?.writeText(prompt);
+  if (copyPromise) {
+    copyPromise.then(() => {
+      toast("完全版プロンプトをコピーしました！（ギミックは秘密で抽選済み）");
+    }).catch(() => {
+      window.prompt("以下をコピーしてGeminiに貼り付けてください", prompt);
+    });
+  } else {
     window.prompt("以下をコピーしてGeminiに貼り付けてください", prompt);
-  });
+  }
 }
+
 
 // 部屋作成
 async function createAndUploadRoom(scenarioObj) {
@@ -2113,6 +2091,70 @@ function timerReset() {
   saveRoomToCloud({ timerEndsAt: null, timerPausedSec: sec });
 }
 
+
+// 追加情報（extraSecrets）・マーク制・隠しメモ（hiddenNote）の解除判定
+// 既存構造では「公開済み」= cardLocations が field 以外（誰か所持 or 全体公開）
+function getRevealedCardIds() {
+  const locs = state.cardLocations || {};
+  return (state.scenario?.evidenceCards || [])
+    .filter(c => locs[c.id] && locs[c.id] !== "field")
+    .map(c => c.id);
+}
+function getRevealedMarks() {
+  const revealedIds = getRevealedCardIds();
+  return new Set(
+    (state.scenario?.evidenceCards || [])
+      .filter(c => revealedIds.includes(c.id) && c.mark)
+      .map(c => c.mark)
+  );
+}
+function isExtraSecretUnlocked(ex) {
+  const currentPhaseNum = (state.phaseIndex || 0) + 1;
+  const revealedIds = getRevealedCardIds();
+  const revealedMarks = getRevealedMarks();
+  const byPhase = ex.unlockPhase ? currentPhaseNum >= Number(ex.unlockPhase) : false;
+  const byCard = ex.triggerCardId ? revealedIds.includes(ex.triggerCardId) : false;
+  const byMark = ex.triggerMark ? revealedMarks.has(ex.triggerMark) : false;
+  return (!ex.unlockPhase && !ex.triggerCardId && !ex.triggerMark) || byPhase || byCard || byMark;
+}
+function renderExtraSecrets(ch) {
+  const extras = Array.isArray(ch.extraSecrets) ? ch.extraSecrets : [];
+  if (extras.length === 0) return "";
+  return extras.map((ex) => {
+    if (!isExtraSecretUnlocked(ex)) {
+      return `
+        <div class="extra-secret locked">
+          <strong>🔒 ${ex.title || "追加情報"}</strong>
+          <p>条件を満たすと鍵が開きます。</p>
+        </div>
+      `;
+    }
+    return `
+      <div class="extra-secret unlocked">
+        <strong>🔓 ${ex.title || "追加情報"}</strong>
+        <p>${ex.text || ""}</p>
+      </div>
+    `;
+  }).join("");
+}
+function renderHiddenNote(card, isRevealed) {
+  if (!isRevealed || !card.hiddenNote) return "";
+  const hn = card.hiddenNote;
+  const currentPhaseNum = (state.phaseIndex || 0) + 1;
+  const revealedMarks = getRevealedMarks();
+  const unlocked =
+    (hn.unlockPhase && currentPhaseNum >= Number(hn.unlockPhase)) ||
+    (hn.unlockByMark && revealedMarks.has(hn.unlockByMark));
+  return unlocked
+    ? `<div class="hidden-note unlocked">🔓 ${hn.text || ""}</div>`
+    : `<div class="hidden-note locked">🔒 追加情報あり（条件達成で解除）</div>`;
+}
+function markBadgeHtml(card, isRevealed) {
+  return (isRevealed && card.mark)
+    ? ` <span class="mark-badge">印：${card.mark}</span>`
+    : "";
+}
+
 // HO & 個人メモ
 function renderHO() {
   const me = state.scenario.characters.find(c => c.id === state.myCharId);
@@ -2123,6 +2165,8 @@ function renderHO() {
   badge.className = "badge " + (me.role.includes("犯人") ? "culprit" : "innocent");
   document.getElementById("hoProfile").textContent = me.profile;
   document.getElementById("hoSecret").textContent = me.secret;
+  const extraEl = document.getElementById("hoExtraSecrets");
+  if (extraEl) extraEl.innerHTML = renderExtraSecrets(me);
   document.getElementById("hoMission").textContent = me.mission;
   document.getElementById("hoInitial").textContent = me.initialInfo;
   const relEl = document.getElementById("hoRelations");
@@ -2228,6 +2272,9 @@ function renderEvidence() {
       if (locked) el.style.opacity = "0.55";
       const canDraw = remaining > 0 && phaseRemaining > 0;
       const drawLabel = remaining <= 0 ? "回数0" : phaseRemaining <= 0 ? "このフェイズは上限" : "引く（1回消費）";
+      // 引く前（場にある間）はタイトル非表示。引かれた後だけタイトルと印を表示
+      const isRevealed = !isField;
+      const displayTitle = isRevealed ? c.title : "未調査の手がかり";
       el.innerHTML = locked ? `
         <div class="row">
           <div>
@@ -2240,8 +2287,8 @@ function renderEvidence() {
         <div class="row">
           <div>
             <span class="badge">${c.category}</span>
-            <span class="badge">${c.area}</span>
-            <div style="margin-top:4px;"><strong>${c.title}</strong></div>
+            <span class="badge">${c.area}</span>${markBadgeHtml(c, isRevealed)}
+            <div style="margin-top:4px;"><strong>${displayTitle}</strong></div>
           </div>
           ${isField
             ? `<button class="btn small" ${canDraw ? "" : "disabled"} onclick="drawCard('${c.id}')">${drawLabel}</button>`
@@ -2263,11 +2310,11 @@ function renderEvidence() {
         el.innerHTML = `
           <div style="margin-bottom:6px;">
             <span class="badge">${c.category}</span>
-            <span class="badge">${c.area}</span>
+            <span class="badge">${c.area}</span>${markBadgeHtml(c, true)}
             <strong style="margin-left:4px;">${c.title}</strong>
           </div>
           ${isOpen
-            ? `<div class="pre" onclick="toggleCardOpen('${c.id}')" style="cursor:pointer;">${c.text}</div><div class="muted" style="font-size:11px; margin-top:4px;">（本文タップで閉じる）</div>`
+            ? `<div class="pre" onclick="toggleCardOpen('${c.id}')" style="cursor:pointer;">${c.text}</div>${renderHiddenNote(c, true)}<div class="muted" style="font-size:11px; margin-top:4px;">（本文タップで閉じる）</div>`
             : `<div class="spoiler-cover" onclick="toggleCardOpen('${c.id}')">🔒 タップして本文を表示（誤視防止）</div>`
           }
           <div class="action-bar">
@@ -2289,10 +2336,11 @@ function renderEvidence() {
         el.innerHTML = `
           <div style="margin-bottom:6px;">
             <span class="badge public">全体公開</span>
-            <span class="badge">${c.area}</span>
+            <span class="badge">${c.area}</span>${markBadgeHtml(c, true)}
             <strong style="margin-left:4px;">${c.title}</strong>
           </div>
           <div class="pre">${c.text}</div>
+          ${renderHiddenNote(c, true)}
         `;
         wrap.appendChild(el);
       });
@@ -2986,6 +3034,11 @@ function openAllHOModal() {
         <div style="margin-top:8px; font-size:13px; white-space:pre-wrap;"><strong>【秘密】</strong>\n${c.secret || ""}</div>
         <div style="margin-top:8px; font-size:13px; white-space:pre-wrap;"><strong>【ミッション】</strong>\n${c.mission || ""}</div>
         <div style="margin-top:8px; font-size:13px; white-space:pre-wrap;"><strong>【初期情報】</strong>\n${c.initialInfo || ""}</div>
+        ${(Array.isArray(c.extraSecrets) && c.extraSecrets.length > 0)
+          ? `<div style="margin-top:8px; font-size:13px; white-space:pre-wrap;"><strong>【追加情報（extraSecrets）】</strong>\n` +
+            c.extraSecrets.map(ex => `・${ex.title || "追加情報"}（unlockPhase:${ex.unlockPhase || "-"} / triggerCardId:${ex.triggerCardId || "-"} / triggerMark:${ex.triggerMark || "-"}）\n${ex.text || ""}`).join("\n") +
+            `</div>`
+          : ""}
         ${relHtml}
         ${actionsHtml}
       </div>
