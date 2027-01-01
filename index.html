@@ -155,6 +155,8 @@
     .extra-secret { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-2); font-size: 14px; line-height: 1.65; white-space: pre-wrap; }
     .extra-secret.locked { opacity: 0.75; }
     .extra-secret p { margin: 4px 0 0; }
+    .extra-secret .unlock-hint { color: var(--muted); font-size: 13px; }
+    .extra-secret .btn-unlock { margin-top: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--gold); background: rgba(245,158,11,0.14); color: #fde68a; font-weight: 700; cursor: pointer; }
     .hidden-note { margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--gold); background: rgba(245,158,11,0.10); font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
     .hidden-note.locked { border-color: var(--border); background: var(--card); opacity: 0.8; }
     .badge.live { background: rgba(16,185,129,0.18); color: #6ee7b7; border-color: var(--ok); }
@@ -895,7 +897,8 @@ let state = {
   specialActions: {},
   actionsRevealed: false,
   truthRevealed: false,
-  mapImageData: null
+  mapImageData: null,
+  manualUnlockedExtras: []
 };
 
 function toast(msg) {
@@ -1043,7 +1046,7 @@ function validateScenarioJson(data) {
       errors.push(`証拠カード(${c.id || idx + 1})のunlockPhase(${c.unlockPhase})が範囲外です。`);
     }
     if (/(ゲットした人が|引いた人が|公開された後に読む)/.test(String(c.text || ""))) {
-      warnings.push(`証拠カード(${c.id || idx + 1})の本文に野暮な閲覧指示が書かれています（mark / extraSecrets に移行してください）。`);
+      warnings.push(`証拠カード(${c.id || idx + 1})の本文に閲覧指示が直書きされています（mark / extraSecrets に移行してください）。`);
     }
   });
 
@@ -1063,6 +1066,10 @@ function validateScenarioJson(data) {
       ch.extraSecrets.forEach((ex, exIdx) => {
         if (ex.triggerCardId && !cardIds.has(ex.triggerCardId)) {
           warnings.push(`${label} の extraSecrets[${exIdx}] の triggerCardId("${ex.triggerCardId}")が存在しません。`);
+        }
+        const isAuto = Boolean(ex.unlockPhase || ex.triggerCardId || ex.triggerMark);
+        if (!isAuto && !String(ex.unlockCondition || "").trim()) {
+          warnings.push(`${label} の extraSecrets[${exIdx}] に手動解除用の unlockCondition が書かれていません。`);
         }
       });
     }
@@ -1339,7 +1346,7 @@ function copyScenarioPrompt() {
     },
     {
       name: "途中で役職・立場チェンジ型",
-      rule: "【核】中盤フェーズや特定証拠の公開を機に、あるキャラの記憶が戻る／正体が判明し、勝利条件が変化する。【実装】後半の変化は必ず該当キャラの extraSecrets（unlockPhase または triggerCardId/triggerMark 設定）に分離して入れる。【NG】secret本文に後半の内容を直書きしたり、『〜後に読むこと』と書いたりしない。前半から犯人だと薄々わかる書き方をしない。"
+      rule: "【核】中盤フェーズや特定証拠の公開を機に、あるキャラの記憶が戻る／正体が判明し、勝利条件が変化する。【実装】後半の変化は必ず該当キャラの extraSecrets（unlockPhase / triggerMark / unlockCondition のいずれか）に分離して入れる。【NG】secret本文に後半の内容を直書きしたり、『〜後に読むこと』と書いたりしない。前半から犯人だと薄々わかる書き方をしない。"
     },
     {
       name: "異能・特殊能力・数理変格型",
@@ -1486,7 +1493,7 @@ function copyScenarioPrompt() {
 4. 全アイテム・初期情報・伏線のtruth内での完全回収
 5. エンディング（endingEscaped等）とのアイテム所持・人数数理（同票ルール等）の整合性修正
 6. スリー・クルー・ルール＆1点依存チェック：証拠カード1枚や特定1PCの能力だけで犯人が即確定・詰みになっていないか確認し、複数の証拠・証言の組み合わせで絞れるように調整すること
-7. ネタバレ・追加情報分離チェック：phasesのname・guideに中盤イベントのネタバレがないこと、またsecret本文に「〇〇後に読むこと」等の指示や追加情報が直書きされていないこと（必ず extraSecrets に分離し、トリガーは mark / triggerCardId / unlockPhase のみで指定すること）
+7. ネタバレ・追加情報分離チェック：phasesのname・guideに中盤イベントのネタバレがないこと、またsecret本文に「〇〇後に読むこと」等の指示や追加情報が直書きされていないこと（必ず extraSecrets に分離し、triggerMark / unlockPhase / unlockCondition のみで指定すること）
 8. 議論の衝突・全オープン防止チェック：犯人以外が最初から情報を全開示する「作業化」を防ぐため、無実のキャラにも他者と衝突する秘密・言い訳を補強し、孤立キャラ（ぼっち）がいない状態にすること
 9. フェアネス・納得感チェック：intro（ルール）にウソがないか、プレイヤーの「良心（お約束のスルー）」を逆手にとっていないか、テーマやギミックを無理に曲解して納得感を損なっていないか確認し、真っ直ぐ分かりやすい展開に整えること
 10. キャラクター名のマンネリ・世界観チェック：登場人物の名前が「佐藤・鈴木・高橋・田中・健太・美咲」などのありきたりなテンプレ名になっていたり、舞台や雰囲気とズレていたりする場合は、ストーリーに合う名前または共通のテーマで統一感のあるネーミング（例：東西南北・季節・色・花・星・数字など）へ変更すること。名前を変更した際は、relations・secret・extraSecrets・initialInfo・specialActions・evidenceCards・truth 内のすべての表記も漏れなく一括置換すること。
@@ -1498,10 +1505,12 @@ function copyScenarioPrompt() {
 
 【追加情報・マーク（印）・鍵ロック仕様（重要・厳守）】
 1. **secret 本文への直書き禁止**：『※証拠カード〇〇が公開された後、またはPhase 3開始後に読むこと』のようなメタな案内文や、中盤以降に解禁したい内容を \`secret\` の中に直接書いてはいけない。
-2. **HO側の追加情報（\`extraSecrets\`）**：中盤以降や特定条件で読ませたい情報がある場合は、該当キャラに \`"extraSecrets"\` 配列（不要なら空配列 \`[]\`）を用意し、アプリ側で鍵ロックできるようにすること。
-   - トリガーは **\`"unlockPhase"\`（例: 3）** または **\`"triggerCardId"\`（例: "e5"）** または **\`"triggerMark"\`（例: "★"）** で指定する。
-3. **マーク（印）制**：証拠カードを引いたときに \`"〇〇をゲットした人が読む"\` のような野暮な指示文を本文に書かず、必要なカードにだけ \`"mark": "★"\`（記号1文字：\`★\` / \`▲\` / \`◆\` など）を付けること。
-4. **アイテム側の隠し情報（\`hiddenNote\`）**：特定のマークやフェイズでカード内に追加テキストが開くギミックを使う場合のみ、証拠カードに \`"hiddenNote": { "unlockPhase": 3, "unlockByMark": "★", "text": "追加本文" }\` を入れてよい。不要なら省略すること。
+2. **HO側の追加情報（\`extraSecrets\`）**：中盤以降や特定条件で読ませたい情報がある場合は、該当キャラに \`"extraSecrets"\` 配列（不要なら \`[]\`）を用意し、アプリ側で鍵ロックできるようにすること。
+   - **システム自動解除**（証拠・フェイズ由来）：\`"unlockPhase"\`（例: 3）または \`"triggerMark"\`（例: "★"／**全体公開された時のみ作動**）を指定する。
+   - **プレイヤー手動解除**（会話・RP由来：例「タトゥーを見せる」「ある質問や秘密を聞く」「合言葉を言う」など）：\`"unlockPhase"\`・\`"triggerMark"\` を省略し、**\`"unlockCondition"\` に鍵付き状態で表示する短い条件文**（例：「議論中に『〇〇』の話題が出たら開く」）を書くこと。
+   - 自動解除の場合も、プレイヤーが「何を待てばいいか」分かるよう、ネタバレしない範囲で \`"unlockCondition"\`（例：「印：★の証拠が全体公開されたら開く」）を添えること。
+3. **マーク（印）制**：証拠カードを引いたときに \`"〇〇をゲットした人が読む"\` のような野暮な指示文を本文に書かず、必要なカードにだけ \`"mark": "★"\`（記号1文字：\`★\` / \`▲\` / \`◆\` など）を付けること。アプリ側では山札・場には印を表示せず、手札・全体公開で初めて印が見える。
+4. **アイテム側の隠し情報（\`hiddenNote\`）**：特定のマーク（全体公開）やフェイズでカード内に追加テキストが開くギミックを使う場合のみ、証拠カードに \`"hiddenNote": { "unlockPhase": 3, "unlockByMark": "★", "text": "追加本文" }\` を入れてよい。不要なら省略すること。
 
 【ルールブックの誠実さとフェアネス（違反厳禁）】
 1. ウソを書かない4技法：①客観的事実だけ書く、②典型と例外を並記する、③後出しを予告する、④「カード・HOの記述が共通導入と相反する場合はカード・HO側が優先される」と明記する。
@@ -1535,8 +1544,8 @@ ${gimmickSection}
 3. 最低2組の「直接衝突（アリバイと目撃証言の食い違い／隠し事の痕跡が証拠に出る等）」を仕込む。
 
 【証拠の段階解禁・フェイズごとの調査制限（必要な場合のみ採用）】
-- 通常は "phaseTicketLimit": 0 とし、各カードの "unlockPhase" も省略する。
-- 中盤追加や序盤掘り尽くし防止が必要なときのみ、"phaseTicketLimit": 1 と、該当カードへの "unlockPhase": 3 等を設定する。
+- 通常の短いシナリオで追加カードも無い場合は、調査フェイズを1回にまとめ、"phaseTicketLimit": 0 にして各カードの "unlockPhase" も省略すること。
+- 調査フェイズを前半・後半の2回に分ける場合は、**前半で全部掘り尽くされないよう "phaseTicketLimit": 1 を設定し、可能であれば後半解禁カード（"unlockPhase": 3）を用意すること。**
 
 【条件】
 - テーマ: ${theme}
@@ -1589,10 +1598,9 @@ ${gimmickSection}
       "extraSecrets": [
         {
           "title": "追加情報",
-          "unlockPhase": 3,
-          "triggerCardId": "e5",
           "triggerMark": "★",
-          "text": "鍵が開いたあとにだけ表示される本文（不要なら extraSecrets を [] にする）"
+          "unlockCondition": "「印：★」の証拠が全体公開されたら開く",
+          "text": "鍵が開いたあとに表示される本文（会話・RP条件の場合は triggerMark/unlockPhase を省略し unlockCondition のみ記載。不要なら extraSecrets を [] にする）"
         }
       ],
       "mission": "勝利条件・サブミッション",
@@ -2093,39 +2101,73 @@ function timerReset() {
 
 
 // 追加情報（extraSecrets）・マーク制・隠しメモ（hiddenNote）の解除判定
-// 既存構造では「公開済み」= cardLocations が field 以外（誰か所持 or 全体公開）
-function getRevealedCardIds() {
+// 既存構造は cardLocations 管理（"field"=山札・場 / キャラID=所持 / "public"=全体公開）で revealedLogs は無い。
+// 印（mark）による解除は「全体公開された印」のみで発動する（手札に持っているだけでは開かない）。
+function getPublicContext() {
   const locs = state.cardLocations || {};
-  return (state.scenario?.evidenceCards || [])
-    .filter(c => locs[c.id] && locs[c.id] !== "field")
-    .map(c => c.id);
-}
-function getRevealedMarks() {
-  const revealedIds = getRevealedCardIds();
-  return new Set(
-    (state.scenario?.evidenceCards || [])
-      .filter(c => revealedIds.includes(c.id) && c.mark)
-      .map(c => c.mark)
+  const cards = state.scenario?.evidenceCards || [];
+  const publicIds = cards.filter(c => locs[c.id] === "public").map(c => c.id);
+  const publicMarks = new Set(
+    cards.filter(c => publicIds.includes(c.id) && c.mark).map(c => c.mark)
   );
+  return {
+    currentPhaseNum: (state.phaseIndex || 0) + 1,
+    publicIds,
+    publicMarks
+  };
 }
-function isExtraSecretUnlocked(ex) {
-  const currentPhaseNum = (state.phaseIndex || 0) + 1;
-  const revealedIds = getRevealedCardIds();
-  const revealedMarks = getRevealedMarks();
+// 手動解除（RP条件）は本人だけが開くものなので Firestore へ同期せず、
+// 部屋ID＋キャラID込みキーで端末ローカル（localStorage）に保存する。
+function manualUnlockStorageKey() {
+  return `madamys_manual_unlock_${state.roomId || ""}_${state.myCharId || ""}`;
+}
+function loadManualUnlockedExtras() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(manualUnlockStorageKey()) || "[]");
+    state.manualUnlockedExtras = Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    state.manualUnlockedExtras = [];
+  }
+  return state.manualUnlockedExtras;
+}
+function unlockExtraSecret(key) {
+  if (!confirm("条件を満たしましたか？この追加情報を開きます。")) return;
+  const arr = loadManualUnlockedExtras();
+  if (!arr.includes(key)) {
+    arr.push(key);
+    try { localStorage.setItem(manualUnlockStorageKey(), JSON.stringify(arr)); } catch (e) {}
+  }
+  renderHO();
+}
+function isExtraSecretAutoType(ex) {
+  return Boolean(ex.unlockPhase || ex.triggerCardId || ex.triggerMark);
+}
+function isExtraSecretUnlocked(ch, ex, idx) {
+  const { currentPhaseNum, publicIds, publicMarks } = getPublicContext();
+  if (!isExtraSecretAutoType(ex)) {
+    const key = `${ch.id}_extra_${idx}`;
+    return loadManualUnlockedExtras().includes(key);
+  }
   const byPhase = ex.unlockPhase ? currentPhaseNum >= Number(ex.unlockPhase) : false;
-  const byCard = ex.triggerCardId ? revealedIds.includes(ex.triggerCardId) : false;
-  const byMark = ex.triggerMark ? revealedMarks.has(ex.triggerMark) : false;
-  return (!ex.unlockPhase && !ex.triggerCardId && !ex.triggerMark) || byPhase || byCard || byMark;
+  const byCard = ex.triggerCardId ? publicIds.includes(ex.triggerCardId) : false;
+  const byMark = ex.triggerMark ? publicMarks.has(ex.triggerMark) : false;
+  return byPhase || byCard || byMark;
 }
 function renderExtraSecrets(ch) {
   const extras = Array.isArray(ch.extraSecrets) ? ch.extraSecrets : [];
   if (extras.length === 0) return "";
-  return extras.map((ex) => {
-    if (!isExtraSecretUnlocked(ex)) {
+  return extras.map((ex, idx) => {
+    if (!isExtraSecretUnlocked(ch, ex, idx)) {
+      const hint = ex.unlockCondition || "条件を満たすと鍵が開きます。";
+      const key = `${ch.id}_extra_${idx}`;
+      const buttonHtml = isExtraSecretAutoType(ex)
+        ? ""
+        : `<button class="btn-unlock" onclick="unlockExtraSecret('${key}')">🔓 条件を満たしたので開く</button>`;
       return `
         <div class="extra-secret locked">
           <strong>🔒 ${ex.title || "追加情報"}</strong>
-          <p>条件を満たすと鍵が開きます。</p>
+          <p class="unlock-hint">${hint}</p>
+          ${buttonHtml}
         </div>
       `;
     }
@@ -2140,11 +2182,10 @@ function renderExtraSecrets(ch) {
 function renderHiddenNote(card, isRevealed) {
   if (!isRevealed || !card.hiddenNote) return "";
   const hn = card.hiddenNote;
-  const currentPhaseNum = (state.phaseIndex || 0) + 1;
-  const revealedMarks = getRevealedMarks();
+  const { currentPhaseNum, publicMarks } = getPublicContext();
   const unlocked =
     (hn.unlockPhase && currentPhaseNum >= Number(hn.unlockPhase)) ||
-    (hn.unlockByMark && revealedMarks.has(hn.unlockByMark));
+    (hn.unlockByMark && publicMarks.has(hn.unlockByMark));
   return unlocked
     ? `<div class="hidden-note unlocked">🔓 ${hn.text || ""}</div>`
     : `<div class="hidden-note locked">🔒 追加情報あり（条件達成で解除）</div>`;
@@ -2263,7 +2304,6 @@ function renderEvidence() {
   if (activeEvTab === "field") {
     cards.forEach(c => {
       const loc = locs[c.id] || "field";
-      if (loc === "public") return;
       const isField = loc === "field";
       const locked = isField && isCardLocked(c);
       const el = document.createElement("div");
@@ -2272,9 +2312,7 @@ function renderEvidence() {
       if (locked) el.style.opacity = "0.55";
       const canDraw = remaining > 0 && phaseRemaining > 0;
       const drawLabel = remaining <= 0 ? "回数0" : phaseRemaining <= 0 ? "このフェイズは上限" : "引く（1回消費）";
-      // 引く前（場にある間）はタイトル非表示。引かれた後だけタイトルと印を表示
-      const isRevealed = !isField;
-      const displayTitle = isRevealed ? c.title : "未調査の手がかり";
+      // 山札・場ではタイトルも印も出さず category / area のみ（所持・公開済み・引くボタン）
       el.innerHTML = locked ? `
         <div class="row">
           <div>
@@ -2287,12 +2325,13 @@ function renderEvidence() {
         <div class="row">
           <div>
             <span class="badge">${c.category}</span>
-            <span class="badge">${c.area}</span>${markBadgeHtml(c, isRevealed)}
-            <div style="margin-top:4px;"><strong>${displayTitle}</strong></div>
+            <span class="badge">${c.area}</span>
           </div>
           ${isField
             ? `<button class="btn small" ${canDraw ? "" : "disabled"} onclick="drawCard('${c.id}')">${drawLabel}</button>`
-            : `<span class="badge mine">${loc === state.myCharId ? "あなた所持" : getCharName(loc) + "所持"}</span>`
+            : loc === "public"
+              ? `<span class="badge public">公開済み</span>`
+              : `<span class="badge mine">${loc === state.myCharId ? "あなた所持" : getCharName(loc) + "所持"}</span>`
           }
         </div>
       `;
@@ -3036,7 +3075,7 @@ function openAllHOModal() {
         <div style="margin-top:8px; font-size:13px; white-space:pre-wrap;"><strong>【初期情報】</strong>\n${c.initialInfo || ""}</div>
         ${(Array.isArray(c.extraSecrets) && c.extraSecrets.length > 0)
           ? `<div style="margin-top:8px; font-size:13px; white-space:pre-wrap;"><strong>【追加情報（extraSecrets）】</strong>\n` +
-            c.extraSecrets.map(ex => `・${ex.title || "追加情報"}（unlockPhase:${ex.unlockPhase || "-"} / triggerCardId:${ex.triggerCardId || "-"} / triggerMark:${ex.triggerMark || "-"}）\n${ex.text || ""}`).join("\n") +
+            c.extraSecrets.map(ex => `・${ex.title || "追加情報"}（unlockPhase:${ex.unlockPhase || "-"} / triggerCardId:${ex.triggerCardId || "-"} / triggerMark:${ex.triggerMark || "-"} / unlockCondition:${ex.unlockCondition || "-"}）\n${ex.text || ""}`).join("\n") +
             `</div>`
           : ""}
         ${relHtml}
