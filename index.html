@@ -159,6 +159,9 @@
     .extra-secret .btn-unlock { margin-top: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--gold); background: rgba(245,158,11,0.14); color: #fde68a; font-weight: 700; cursor: pointer; }
     .hidden-note { margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--gold); background: rgba(245,158,11,0.10); font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
     .hidden-note.locked { border-color: var(--border); background: var(--card); opacity: 0.8; }
+    .phase-limit-badge { color: var(--gold); font-weight: 700; }
+    .phase-limit-note { color: var(--muted); font-size: 12px; text-align: right; margin-top: 2px; }
+    .phase-limit-note strong { color: var(--gold); }
     .badge.live { background: rgba(16,185,129,0.18); color: #6ee7b7; border-color: var(--ok); }
     .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
     .pre { white-space: pre-wrap; line-height: 1.65; font-size: 14px; }
@@ -636,7 +639,7 @@
           <span>🎫 あなたの残り調査回数</span>
           <span id="ticketCountLabel" style="color:var(--gold); font-size:18px;">0 / 0</span>
         </div>
-        <div id="phaseTicketLabel" class="muted hidden" style="text-align:right; font-size:12px; margin-top:2px;"></div>
+        <div id="phaseTicketLabel" class="phase-limit-note hidden"></div>
         <div class="sub-tabs">
           <button id="evTabField" class="active" onclick="switchEvTab('field')">山札・場</button>
           <button id="evTabMine" onclick="switchEvTab('mine')">自分の手札 (<span id="myCardCount">0</span>)</button>
@@ -1546,6 +1549,7 @@ ${gimmickSection}
 【証拠の段階解禁・フェイズごとの調査制限（必要な場合のみ採用）】
 - 通常の短いシナリオで追加カードも無い場合は、調査フェイズを1回にまとめ、"phaseTicketLimit": 0 にして各カードの "unlockPhase" も省略すること。
 - 調査フェイズを前半・後半の2回に分ける場合は、**前半で全部掘り尽くされないよう "phaseTicketLimit": 1 を設定し、可能であれば後半解禁カード（"unlockPhase": 3）を用意すること。**
+- \`phaseTicketLimit\` が 1 以上の場合は、調査を行う各フェイズの \`guide\` に「このフェイズでは1人〇回まで調査できます」と必ず明記すること。
 
 【条件】
 - テーマ: ${theme}
@@ -2009,10 +2013,15 @@ function renderPhase() {
 function renderPublicInfo() {
   const rm = document.getElementById("phaseRoadmap");
   if (rm) {
+    const limitPerPhase = getPhaseTicketLimit();
+    const isResearchPhase = (p) => /調査|探索|再検証/.test(String(p.name || ""));
     rm.innerHTML = state.scenario.phases.map((p, i) => {
       const mark = i < state.phaseIndex ? "✅ " : i === state.phaseIndex ? "▶ " : "○ ";
       const style = i === state.phaseIndex ? "color:var(--text); font-weight:700;" : "";
-      return `<div style="${style}">${mark}${p.name}（${p.minutes || 5}分）</div>`;
+      const limitBadge = (limitPerPhase > 0 && isResearchPhase(p))
+        ? ` <span class="phase-limit-badge">（調査${limitPerPhase}回まで）</span>`
+        : "";
+      return `<div class="flow-item" style="${style}">${mark}${p.name}（${p.minutes || 5}分）${limitBadge}</div>`;
     }).join("");
   }
 
@@ -2274,7 +2283,7 @@ function renderEvidence() {
   const ptLabel = document.getElementById("phaseTicketLabel");
   if (ptLabel) {
     ptLabel.classList.toggle("hidden", phaseLimit <= 0);
-    if (phaseLimit > 0) ptLabel.textContent = `このフェイズの残り調査：${phaseRemaining} / ${phaseLimit}回`;
+    if (phaseLimit > 0) ptLabel.innerHTML = `※このフェイズはあと <strong>${phaseRemaining} / ${phaseLimit}回</strong> 調査できます`;
   }
 
   const incArea = document.getElementById("incomingTradesArea");
