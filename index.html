@@ -452,8 +452,26 @@
       <label>マスターパスワード</label>
       <input type="password" id="masterPass" placeholder="パスワードを入力" />
 
+      <label>募集テーマから選ぶ</label>
+      <select id="murderThemeSelect" onchange="onMurderThemeSelect(this.value)">
+        <option value="">募集テーマを読み込み中…</option>
+      </select>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px;">
+        <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+          <input type="checkbox" id="murderThemeUnusedOnly" onchange="renderMurderThemeOptions()" style="width:auto; margin:0;" />未使用のみ表示
+        </label>
+        <button type="button" id="murderThemeUsedToggleBtn" class="btn secondary small" onclick="toggleMurderThemeUsed()" disabled>使用済みにする</button>
+        <a href="https://kopota.github.io/word-hub/" target="_blank" rel="noopener noreferrer" style="color:var(--gold); font-size:13px;">テーマを投稿しに行く</a>
+      </div>
+
       <label>テーマ（空欄ならおまかせ）</label>
       <input type="text" id="genTheme" placeholder="例: 豪華客船、学園祭、深夜の温泉旅館（空欄でおまかせ）" />
+
+      <label>雰囲気（空欄ならおまかせ）</label>
+      <input type="text" id="genMood" placeholder="例: ホラー、ほのぼの、切ない（空欄でおまかせ）" />
+
+      <label>こだわり・条件（空欄ならなし）</label>
+      <textarea id="genNote" rows="2" placeholder="例: 全員が家族、殺人はなしで盗難事件に（空欄で自由）"></textarea>
 
       <label>プレイ人数</label>
       <select id="genCount" onchange="updateScalePreview()">
@@ -1287,7 +1305,7 @@ function startLocalTimerLoop() {
 window.addEventListener("DOMContentLoaded", async () => {
   updateScalePreview();
   startLocalTimerLoop();
-  if (isFirebaseReady) loadSavedScenarios();
+  if (isFirebaseReady) { loadSavedScenarios(); loadMurderThemes(); }
 
   const params = new URLSearchParams(location.search);
   const urlRoom = params.get("room");
@@ -1332,6 +1350,10 @@ function verifyMasterPass() {
 function copyScenarioPrompt() {
   const rawTheme = (document.getElementById("genTheme")?.value || "").trim();
   const theme = rawTheme || "完全おまかせ（定番の洋館に限らず、ユニークで魅力的な舞台・世界観を自由に考案すること）";
+  const rawMood = (document.getElementById("genMood")?.value || "").trim();
+  const rawNote = (document.getElementById("genNote")?.value || "").trim();
+  const moodLine = rawMood ? `\n- 雰囲気: ${rawMood}（ランダム抽選した舞台のトーンよりこちらを優先すること）` : "";
+  const noteLine = rawNote ? `\n- こだわり・条件: ${rawNote}（ランダム抽選したギミック等と矛盾する場合はこちらを優先すること）` : "";
   const count = Number(document.getElementById("genCount").value) || 4;
   const spec = getScaleSpecs(selectedMinutes, count);
 
@@ -1455,7 +1477,7 @@ function copyScenarioPrompt() {
 
   const pickedCase = CASE_TYPES[Math.floor(Math.random() * CASE_TYPES.length)];
   const pickedMotive = MOTIVE_TYPES[Math.floor(Math.random() * MOTIVE_TYPES.length)];
-  const pickedTone = TONE_POOL[Math.floor(Math.random() * TONE_POOL.length)];
+  const pickedTone = rawMood || TONE_POOL[Math.floor(Math.random() * TONE_POOL.length)];
   const pickedRelation = RELATION_POOL[Math.floor(Math.random() * RELATION_POOL.length)];
   const pickedAftertaste = AFTERTASTE_POOL[Math.floor(Math.random() * AFTERTASTE_POOL.length)];
   const pickedScale = SCALE_POOL[Math.floor(Math.random() * SCALE_POOL.length)];
@@ -1557,7 +1579,7 @@ ${gimmickSection}
 - \`phaseTicketLimit\` が 1 以上の場合は、調査を行う各フェイズの \`guide\` に「このフェイズでは1人〇回まで調査できます」と必ず明記すること。
 
 【条件】
-- テーマ: ${theme}
+- 舞台・テーマ: ${theme}${moodLine}${noteLine}
 - 人数: ${count}人
 - 難易度: ${selectedDiff}（${diffRule}）
 - プレイ時間: 合計${selectedMinutes}分（phases合計が概ね${selectedMinutes}分）
@@ -1848,6 +1870,104 @@ async function deleteSavedScenario(docId) {
     loadSavedScenarios();
   } catch (err) {
     toast("削除エラー: " + err.message);
+  }
+}
+
+// 募集テーマ（word-hub の murder_themes）読み込み
+const MURDER_THEMES_COLLECTION = "murder_themes";
+let murderThemes = [];
+let selectedMurderThemeId = "";
+let murderThemesLoaded = false;
+
+async function loadMurderThemes() {
+  const select = document.getElementById("murderThemeSelect");
+  if (!select || !isFirebaseReady || !db) return;
+  try {
+    const snap = await db.collection(MURDER_THEMES_COLLECTION).orderBy("createdAt", "desc").get();
+    murderThemes = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    murderThemesLoaded = true;
+    renderMurderThemeOptions();
+  } catch (err) {
+    // 取得失敗時は従来どおり手入力で使えるよう、ドロップダウンだけ無効表示にする
+    console.error("募集テーマ取得エラー:", err);
+    murderThemes = [];
+    murderThemesLoaded = true;
+    selectedMurderThemeId = "";
+    select.innerHTML = "";
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "募集テーマを取得できませんでした（手入力できます）";
+    select.appendChild(opt);
+    updateMurderThemeToggleBtn();
+  }
+}
+
+function renderMurderThemeOptions() {
+  const select = document.getElementById("murderThemeSelect");
+  if (!select) return;
+  const unusedOnly = !!document.getElementById("murderThemeUnusedOnly")?.checked;
+  const list = murderThemes.filter(t => !unusedOnly || !t.used);
+  if (!list.some(t => t.id === selectedMurderThemeId)) selectedMurderThemeId = "";
+
+  select.innerHTML = "";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = !murderThemesLoaded
+    ? "募集テーマを読み込み中…"
+    : murderThemes.length === 0
+    ? "募集テーマはまだありません"
+    : list.length === 0
+      ? "未使用の募集テーマはありません"
+      : "募集テーマを選ぶ（任意）";
+  select.appendChild(placeholder);
+
+  list.forEach(t => {
+    const opt = document.createElement("option");
+    opt.value = t.id;
+    opt.textContent = `【${t.mood || "雰囲気未設定"}】${t.theme || "(無題)"}（${t.author || "匿名"}）${t.used ? " 済" : ""}`;
+    select.appendChild(opt);
+  });
+  select.value = selectedMurderThemeId;
+  updateMurderThemeToggleBtn();
+}
+
+function updateMurderThemeToggleBtn() {
+  const btn = document.getElementById("murderThemeUsedToggleBtn");
+  if (!btn) return;
+  const item = murderThemes.find(t => t.id === selectedMurderThemeId);
+  btn.disabled = !item;
+  btn.textContent = item?.used ? "未使用に戻す" : "使用済みにする";
+}
+
+function onMurderThemeSelect(id) {
+  selectedMurderThemeId = id || "";
+  const item = murderThemes.find(t => t.id === selectedMurderThemeId);
+  updateMurderThemeToggleBtn();
+  if (!item) return;
+  document.getElementById("genTheme").value = item.theme || "";
+  document.getElementById("genMood").value = item.mood || "";
+  document.getElementById("genNote").value = item.note || "";
+  toast("募集テーマを反映しました");
+}
+
+async function toggleMurderThemeUsed() {
+  const item = murderThemes.find(t => t.id === selectedMurderThemeId);
+  if (!item || !isFirebaseReady || !db) return;
+  const btn = document.getElementById("murderThemeUsedToggleBtn");
+  const nextUsed = !item.used;
+  if (btn) btn.disabled = true;
+  try {
+    await db.collection(MURDER_THEMES_COLLECTION).doc(item.id).update({
+      used: nextUsed,
+      usedAt: nextUsed ? firebase.firestore.FieldValue.serverTimestamp() : null
+    });
+    item.used = nextUsed;
+    item.usedAt = nextUsed ? new Date() : null;
+    renderMurderThemeOptions();
+    toast(nextUsed ? "使用済みにしました" : "未使用に戻しました");
+  } catch (err) {
+    toast("使用済み状態の更新エラー: " + err.message);
+    updateMurderThemeToggleBtn();
   }
 }
 
